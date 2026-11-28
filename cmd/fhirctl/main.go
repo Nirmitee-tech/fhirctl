@@ -67,6 +67,10 @@ Commands:
   fhirctl gateway serve --stdio --dev ...
                                      Preview read-only agent gateway over stdio, --dev only.
                                      Synthetic data only, never PHI.
+  fhirctl gateway verify-log ...     Check the gateway log against its second store (preview).
+  fhirctl gateway report ...         Access report for a patient, session or refusals (preview).
+  fhirctl gateway prune prepare|commit, gateway checkpoint sign, gateway export
+                                     Remove old log records under an admin-signed checkpoint.
   fhirctl policy check FILE          Explain an agent policy and refuse leaky rules.
   fhirctl policy sign FILE --config gateway.json --key admin.key
                                      Sign an agent policy with the admin key.

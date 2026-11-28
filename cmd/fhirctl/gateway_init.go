@@ -50,6 +50,16 @@ func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
 		return gatewayKeygen(args[1:], in, out, errw)
 	case "serve":
 		return gatewayServe(args[1:], in, out, errw)
+	case "verify-log":
+		return gatewayVerifyLog(args[1:], out, errw)
+	case "report":
+		return gatewayReport(args[1:], out, errw)
+	case "export":
+		return gatewayExport(args[1:], out, errw)
+	case "prune":
+		return gatewayPrune(args[1:], in, out, errw)
+	case "checkpoint":
+		return gatewayCheckpoint(args[1:], in, out, errw)
 	default:
 		fmt.Fprintf(errw, "fhirctl gateway %s is not available: only init, keygen and serve (--dev only) exist so far.\n\n%s", args[0], gatewayUsage)
 		return flag.ErrHelp
