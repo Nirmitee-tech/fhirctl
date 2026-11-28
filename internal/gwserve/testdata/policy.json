@@ -1,0 +1,43 @@
+{
+  "format": "fhirctl.policy.v1",
+  "description": "ADMIN-FREE-TEXT test policy",
+  "serial": 1,
+  "not_after": "2099-01-01T00:00:00Z",
+  "dev_marker": {"system": "urn:test", "code": "synthetic"},
+  "dev_servers": ["http://up.example"],
+  "persons": {"clin": {}},
+  "agents": {
+    "agent-1": {
+      "transport": "stdio",
+      "persons": ["clin"],
+      "read": {
+        "Patient": {"fields": ["gender", "birthDate", "identifier", "name"], "search": ["_id", "gender"]},
+        "Observation": {
+          "fields": ["status", "subject", "code", "note", "performer", "category"],
+          "search": ["patient", "subject", "code", "_count"],
+          "patient_params": ["patient", "subject"]
+        },
+        "Organization": {"fields": ["name"], "search": ["name"]}
+      },
+      "non_patient_types": ["Organization"],
+      "deny_categories": [{"system": "urn:cat", "code": "sud"}],
+      "allow_labels": [{"label": "PSY", "reason": "ADMIN-REASON-TEXT"}],
+      "limits": {"max_per_call": 5, "per_minute": 1000, "per_day": 10000}
+    },
+    "agent-2": {
+      "transport": "stdio",
+      "persons": ["clin"],
+      "read": {
+        "Observation": {"fields": ["status", "subject"], "search": ["patient"], "patient_params": ["patient"]}
+      },
+      "limits": {"max_per_call": 5, "per_minute": 2, "per_day": 3}
+    },
+    "raw-agent": {
+      "transport": "stdio",
+      "persons": ["clin"],
+      "masking": "raw",
+      "read": {"Observation": {"fields": ["status"], "search": ["patient"], "patient_params": ["patient"]}},
+      "limits": {"max_per_call": 5}
+    }
+  }
+}

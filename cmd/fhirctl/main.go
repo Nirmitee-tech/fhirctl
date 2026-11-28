@@ -64,6 +64,9 @@ Commands:
                                      Make the deployment ID and admin key for a future
                                      agent gateway (the gateway is not built yet).
   fhirctl gateway keygen --person ID Make a binder, approver or revoker signing key.
+  fhirctl gateway serve --stdio --dev ...
+                                     Preview read-only agent gateway over stdio, --dev only.
+                                     Synthetic data only, never PHI.
   fhirctl policy check FILE          Explain an agent policy and refuse leaky rules.
   fhirctl policy sign FILE --config gateway.json --key admin.key
                                      Sign an agent policy with the admin key.

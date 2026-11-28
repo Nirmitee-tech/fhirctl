@@ -29,6 +29,9 @@ const gatewayUsage = `Usage:
   fhirctl gateway keygen --person PERSON_ID [--out FILE] [--passphrase-fd N]
       Make a signing key for a binder, approver or revoker. Prints the key ID
       and public key to put under persons in the policy.
+  fhirctl gateway serve --stdio --dev ...
+      Serve the read-only agent tools over stdio. Preview, synthetic data
+      only; only --dev runs in this release (see gateway serve --help).
 
 The passphrase is read from the terminal, or from --passphrase-fd N
 (0 is standard input). Passphrases in the environment or on the command line
@@ -45,8 +48,10 @@ func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
 		return gatewayInit(args[1:], in, out, errw)
 	case "keygen":
 		return gatewayKeygen(args[1:], in, out, errw)
+	case "serve":
+		return gatewayServe(args[1:], in, out, errw)
 	default:
-		fmt.Fprintf(errw, "fhirctl gateway %s is not available: only init and keygen exist so far. The gateway itself is not built yet.\n\n%s", args[0], gatewayUsage)
+		fmt.Fprintf(errw, "fhirctl gateway %s is not available: only init, keygen and serve (--dev only) exist so far.\n\n%s", args[0], gatewayUsage)
 		return flag.ErrHelp
 	}
 }
