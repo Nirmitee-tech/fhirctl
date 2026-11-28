@@ -188,7 +188,7 @@ func (c *Client) doHeader(ctx context.Context, method, u string, body []byte) ([
 		data, rerr := io.ReadAll(io.LimitReader(resp.Body, max+1))
 		if rerr == nil && int64(len(data)) > max {
 			resp.Body.Close()
-			return nil, nil, fmt.Errorf("%s %s: response is larger than %d bytes. Use a smaller _count, or raise the limit", method, u, max)
+			return nil, nil, fmt.Errorf("%s %s: response is larger than %d bytes. Use a smaller _count, or raise the limit", method, redactQuery(u), max)
 		}
 		resp.Body.Close()
 		switch {

@@ -35,7 +35,7 @@ type protectReport struct {
 func cmdProtect(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("protect", flag.ContinueOnError)
 	allow := fs.String("allow-labels", "", "comma-separated sensitivity labels to release, for example PSY,HIV. Default: none")
-	keepStructured := fs.Bool("keep-structured", false, "keep name, telecom, address, birthDate, identifier and photo fields unchanged (they are masked by default)")
+	keepStructured := fs.Bool("keep-structured", false, "keep name, telecom, address, birthDate, identifier, photo, contact and narrative text unchanged (they are masked by default)")
 	dates := fs.String("dates", "replace", "dates in free text: replace (write [DATE]) or shift")
 	shift := fs.Int("shift-days", 0, "days to move dates by, with --dates shift")
 	akey := fs.String("audit-key", "", "audit signing key file; signs run-summary.json")

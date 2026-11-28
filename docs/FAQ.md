@@ -26,14 +26,15 @@ It has no telemetry and never calls home. It runs on your machine or in your clo
 
 Two details matter for a network review:
 
-- It follows the "next page" links a FHIR server returns, and sends the same login with them. It does not check that those links stay on the same server.
-- The Google and Azure login requests do not use `FHIRCTL_PROXY` or `FHIRCTL_CA_FILE` yet. They use the standard `HTTPS_PROXY` variable and the system's certificates.
+- It follows the "next page" links a FHIR server returns only when they have the same scheme and host as the server you named. A link to another host stops the run with an error, and the login is not sent there.
+- All login requests, including Google and Azure, use the same network settings as the FHIR requests: `FHIRCTL_PROXY`, `FHIRCTL_CA_FILE` and mutual TLS.
+- With a login, it refuses an `http://` server that is not on this machine, unless you set `FHIRCTL_ALLOW_HTTP=1`. With no login, `http://` is still allowed, and the data then travels unencrypted.
 
 The full list is in the [data map](security/data-map.md).
 
 ## 6. Is the output de-identified?
 
-No. The `protect` command withholds records with sensitivity labels and removes identifiers it can find in free text. It leaves structured fields, such as the patient's name, phone, address and birth date on the Patient record, unchanged. The `mask` command blanks those direct identifier fields. Neither one meets HIPAA Safe Harbor, alone or together. A person must review the output before it is shared. Safe Harbor de-identification is planned for M4.
+No. The `protect` command withholds records with sensitivity labels, removes identifiers it can find in free text, and by default blanks structured identifier fields such as the patient's name, phone, address and birth date. `--keep-structured` leaves those fields unchanged. The `mask` command blanks the same fields without the other steps. Neither one meets HIPAA Safe Harbor. A person must review the output before it is shared. Safe Harbor de-identification is planned for M4.
 
 ## 7. What does `protect` miss?
 
@@ -41,7 +42,8 @@ No. The `protect` command withholds records with sensitivity labels and removes 
 - Relatives and other people who are not on the Patient record.
 - A name that is also a common word when it stands alone, such as "Hope said".
 - Identifiers in attachments other than plain text, such as PDFs and images.
-- Structured identifier fields. Use `mask` for those.
+- Structured identifier fields, if you pass `--keep-structured`.
+- Dates other than the birth date in structured fields.
 - Any sensitive record without a sensitivity label. Such a record is released.
 
 The full lists are in [features/scrub.md](features/scrub.md) and [features/labels.md](features/labels.md).
@@ -60,7 +62,7 @@ Yes for `import`. Run the same command again and it skips everything that finish
 
 ## 11. Can I pull only what changed since last time?
 
-Not yet. Every export is a full export of the types you name.
+Yes. `fhirctl export --since last` exports only records changed since the last export to that folder, and `--since` also takes a date or time. It uses the server's `_lastUpdated` search, with a 5-minute overlap, so a few records can come twice. Deleted records are not reported. See the [feature guide](FEATURES.md#incremental-export).
 
 ## 12. Can I undo an import?
 
@@ -72,13 +74,15 @@ Export both sides and run `fhirctl diff`. It lists missing, extra and changed re
 
 For a record of the run, add `--audit-log` and `--audit-key`. The log is signed, and `fhirctl audit verify` detects edited, removed, reordered or inserted records. It cannot detect records cut from the end, so keep the last hash it prints somewhere else. The log records what was done and the counts. It does not record which person ran the command.
 
+Export and protect also write `run-summary.json`, with the size and hash of each file. With `--audit-key` it is signed, and `fhirctl verify-summary` names any file that changed afterwards.
+
 ## 14. Does it read X12, HL7v2, C-CDA or CSV?
 
 Not yet. Plug-ins for these formats are planned for milestone M5.
 
 ## 15. How do I install it, and what does it cost?
 
-It is free under the Apache 2.0 license. Today you build it from source with Go 1.26.5 or later (`make build`). This gives one file with no dependencies. You can build it for Linux, macOS or Windows and copy it to machines with no internet. Ready-made, signed downloads are not available yet. You pay only for your own servers and cloud usage.
+It is free under the Apache 2.0 license. Today you build it from source with Go 1.26.5 or later (`make build`). This gives one file with no dependencies. You can build it for Linux, macOS or Windows and copy it to machines with no internet. Ready-made, signed downloads are not available yet. The signing setup exists in the release configuration, but no release has been published. You pay only for your own servers and cloud usage.
 
 ## 16. Where is the security information?
 

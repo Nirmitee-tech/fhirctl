@@ -59,11 +59,14 @@ On DigitalOcean or on-premise, run a self-hosted FHIR server such as HAPI or Med
 
 None of the cloud logins has been tested against a live cloud account yet. The tests check each request against the documented format and, for AWS, against the official signature test cases.
 
-Network settings apply to every command that talks to a server: `FHIRCTL_PROXY`, `FHIRCTL_CA_FILE`, `FHIRCTL_CA_REPLACE=1`, `FHIRCTL_CLIENT_CERT` and `FHIRCTL_CLIENT_KEY` for mutual TLS, and `FHIRCTL_MIN_TLS=1.3`. `FHIRCTL_INSECURE=1` turns off certificate checks for test labs only. It prints a warning, and an admin can block it with `FHIRCTL_FORBID_INSECURE=1`. See [features/network.md](features/network.md).
+With any login, a server URL that starts with `http://` and is not on this machine (`localhost`, `127.0.0.1` or `::1`) is refused, because the login would travel unencrypted. Set `FHIRCTL_ALLOW_HTTP=1` to allow it in a test lab. With no login, `http://` is allowed, and the data travels unencrypted.
+
+Network settings apply to every command that talks to a server, including all cloud login requests: `FHIRCTL_PROXY`, `FHIRCTL_CA_FILE`, `FHIRCTL_CA_REPLACE=1`, `FHIRCTL_CLIENT_CERT` and `FHIRCTL_CLIENT_KEY` for mutual TLS, and `FHIRCTL_MIN_TLS=1.3`. `FHIRCTL_INSECURE=1` turns off certificate checks for test labs only. It prints a warning, and an admin can block it with `FHIRCTL_FORBID_INSECURE=1`. See [features/network.md](features/network.md).
 
 The client takes these actions without help from you:
 
-- It follows the server's page links until the search ends.
+- It follows the server's page links until the search ends. A page link with a different scheme or host than the server you named stops the run with an error, so your login is never sent to another host. The error hides the link's query string.
+- It refuses any single reply larger than 256 MiB. Use a smaller page size if a server sends very large pages.
 - If the server answers 429 (too many requests) or a 5xx error, the client tries again up to 5 times. It waits longer each time, and it waits exactly as long as the server's `Retry-After` header asks.
 - If the server answers 401, the client gets a new token once and tries again. A second 401 stops the run with the server's message.
 - If the server answers any other 4xx error, the client does not try again. The error shows the text from the server's OperationOutcome, so you see the reason.
@@ -193,9 +196,10 @@ fhirctl protect ./export ./shareable --allow-labels PSY
 
 1. **Labels.** A resource that carries a sensitivity label, such as R, V, 42CFRPart2, HIV or PSY, is withheld unless `--allow-labels` lists that label. Unknown or malformed labels are also withheld. See [features/labels.md](features/labels.md).
 2. **Free text.** In notes, narrative and comments, the command removes each patient's own names, phone numbers, emails, addresses and IDs, which it learns from `Patient.ndjson`. It also removes common patterns: phone numbers, emails, SSNs, MRN labels, dates, URLs and IP addresses. Dates become `[DATE]`, or with `--dates shift --shift-days N` they move by N days. See [features/scrub.md](features/scrub.md).
-3. **Report.** The command writes `protect-report.json` with counts only, and no patient data.
+3. **Structured fields.** By default the command replaces `name`, `telecom`, `address`, `birthDate`, `identifier`, `photo`, `contact` and the narrative `text` with `***` at any depth, as `mask` does. Add `--keep-structured` to keep them unchanged.
+4. **Report.** The command writes `protect-report.json` with counts only, and no patient data.
 
-Known misses: nicknames, misspellings and relatives that are not on the Patient resource, and a stop-word name that stands alone (for example "Hope said"). This is not HIPAA Safe Harbor de-identification. A person must review the output before it is shared.
+Known misses: nicknames, misspellings and relatives that are not on the Patient resource, a stop-word name that stands alone (for example "Hope said"), and dates other than `birthDate` in structured fields. This is not HIPAA Safe Harbor de-identification. A person must review the output before it is shared.
 
 ## Flatten
 
@@ -327,4 +331,7 @@ fhirctl verify-summary ./export team.pub
 - The AWS, GCP and Azure logins have not been run against live cloud accounts yet.
 - Epic and Cerner backend login (SMART Backend Services, with a signed JWT) comes in M4.
 - The agent gateway (MCP mode) is planned for M3. The policy rules that it uses are built and tested, but nothing exposes them to an agent yet.
+- Plain `http://` is allowed when there is no login. Use `https://`.
+- The audit log does not record which person ran a command. The actor is always `cli`.
+- Signed releases are configured but none has been published. Build from source.
 - Diff keeps one hash per resource of folder A in memory. 10 million resources need about 1 GB. This figure is an estimate and has not been measured.
