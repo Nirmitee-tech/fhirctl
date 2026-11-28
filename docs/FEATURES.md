@@ -16,8 +16,10 @@ Do not use fhirctl on real patient data before release 1.0. Release 1.0 comes af
 8. [Protect](#protect)
 9. [Mask](#mask)
 10. [Audit log](#audit-log)
-11. [Exit codes](#exit-codes)
-12. [Limits you must know](#limits-you-must-know)
+11. [Audit keys in the OS keystore](#audit-keys-in-the-os-keystore)
+12. [Tenants](#tenants)
+13. [Exit codes](#exit-codes)
+14. [Limits you must know](#limits-you-must-know)
 
 ## Install
 
@@ -200,6 +202,46 @@ fhirctl audit verify run-2026-11-28.log team.pub
 - These changes make verification fail: an edited, removed, reordered or inserted record, and a record signed with another key.
 - Verification cannot detect records deleted from the end of the file. The `verify` command prints the last hash. Store that hash somewhere else, for example in a ticket, to close this gap.
 - Each run needs a new log file. The tool refuses to append to an old log.
+
+## Audit keys in the OS keystore
+
+The private key that signs audit logs can live in the operating system's password store instead of a file.
+
+```
+fhirctl audit keygen --keystore team             # private key in the keystore, team.pub on disk
+fhirctl export --from https://src/fhir --types Patient --out ./data \
+  --audit-log run.log --audit-key keystore:team
+fhirctl audit verify run.log team.pub
+```
+
+- fhirctl picks the store by operating system: the login keychain on macOS, GNOME Keyring or KWallet on Linux, and a file encrypted by Windows for your user on Windows. See [keystore](features/keystore.md) for the details.
+- On a server with no keyring, set `FHIRCTL_KEYSTORE=file` and `FHIRCTL_KEYSTORE_PASSPHRASE`. The key then goes into one encrypted file, `keystore.enc`, in `FHIRCTL_HOME` (default `~/.fhirctl`), or in the tenant's `keys` folder when a tenant is set.
+- Only `team.pub` is written to disk. No `.key` file is made.
+- `keygen --keystore` refuses to replace a key that already has that name, so an old log stays verifiable with its old public key.
+- Under a tenant, the name is stored as `<tenant>.<name>`, so two tenants on one machine never share a key, even with the same name.
+- Anyone who can log in as you can use the key. The keystore protects it from other users and from a stolen disk, not from programs you run.
+
+## Tenants
+
+When fhirctl works for more than one organisation on the same machine, set a tenant so each organisation's files stay in its own folder.
+
+```
+export FHIRCTL_TENANT=acme                       # lowercase letters, digits and dashes
+export FHIRCTL_HOME=/srv/fhirctl                 # optional, default ~/.fhirctl
+fhirctl export --from https://src/fhir --types Patient --out run1
+# writes /srv/fhirctl/tenants/acme/data/run1/Patient.ndjson
+```
+
+- With a tenant set, relative paths are placed inside the tenant folder:
+  - in `data`: export `--out`, the import folder and its `--checkpoint`, and the protect input and output folders;
+  - in `audit`: `--audit-log`;
+  - in `keys`: files made by `audit keygen`, and a key file given to `--audit-key`.
+- A path that leaves the tenant folder is refused before anything is read or written. That includes `..`, an absolute path outside the folder, and a link that points outside it. The error names the tenant folder to use instead.
+- The tenant folder is made on first use, with permission 0700.
+- With no tenant set, every path works exactly as before.
+- The tenant is chosen with environment variables, not a flag, so every command gets it without each command needing a new flag. A wrapper script or CI job can set it once for a whole session, and a command added later cannot forget to accept it.
+- `diff` and `validate` only read, and do not use the tenant. `audit verify` also reads paths as given.
+- See [tenant isolation](features/tenants.md) for what the check catches and what it does not.
 
 ## Exit codes
 

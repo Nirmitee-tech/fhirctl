@@ -1,6 +1,10 @@
 # Encrypted temporary storage
 
-While fhirctl copies data between servers it sometimes has to hold records on disk for a while. The encrypted temp store makes sure those records are never written in readable form.
+The encrypted temp store holds records on disk for a while without ever writing them in readable form.
+
+## Where it is used
+
+No command uses it today. `copy` now streams records straight from one server to the other and writes nothing to disk, so it has no need for temporary files. The store is held for M4, where bulk `$export` downloads will need to be staged on disk before they are loaded. Until then it is a tested library only.
 
 ## How it works
 

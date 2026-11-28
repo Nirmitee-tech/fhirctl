@@ -2,6 +2,12 @@
 
 When fhirctl works for more than one organisation on the same machine, each organisation (a tenant) gets its own folder. Its exported data, its keys and its audit log live there and nowhere else.
 
+## How to use it
+
+Set `FHIRCTL_TENANT` to the tenant's name. The tenant folder is `FHIRCTL_HOME/tenants/<name>`, and `FHIRCTL_HOME` defaults to `~/.fhirctl`. Output, checkpoint, audit log and key paths then resolve inside that folder, and a path that leaves it is refused. With no tenant set, paths work as before. [FEATURES.md](../FEATURES.md#tenants) lists which path goes where.
+
+Environment variables are used instead of a `--tenant` flag so that every command picks the tenant up without its own flag, and a session or CI job sets it once.
+
 ## How it is laid out
 
 One root folder holds a folder per tenant. Inside each tenant folder are three folders: `data`, `keys` and `audit`. Every one of these folders is created so that only the user running fhirctl can open it (permission 0700). If someone loosens the permission later, the next time fhirctl sets up that tenant it tightens it again.
@@ -28,6 +34,7 @@ The tests try each of these tricks against a second tenant's real patient file a
 
 ## For whoever builds this
 
+- Commands: `cmd/fhirctl/scope.go`. `scopeFrom` reads the environment and calls `Root.Create`; `inTenant(sub, &path...)` rewrites paths in place and does nothing when no tenant is set. Tests: `cmd/fhirctl/scope_test.go`, including `TestBinaryTenantExport`.
 - Package: `internal/tenant`. `NewRoot(dir)`, `Root.Create(id)`, `Root.Open(id)`, `Tenant.Resolve(rel)`. Refusals wrap `tenant.ErrEscape`; bad names wrap `tenant.ErrBadID`.
 - `Resolve` works for files that do not exist yet: it resolves the longest existing part of the path with `filepath.EvalSymlinks` and re-attaches the rest.
 - Tests: `internal/tenant/tenant_test.go`, `TestResolveRefusesEscapes` holds the list of tricks. Add any new trick there.

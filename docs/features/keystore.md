@@ -2,6 +2,10 @@
 
 fhirctl signs its audit log with a private key. That key has to live somewhere safer than a plain file. The keystore puts it in the operating system's own password store, and falls back to an encrypted file when there is none.
 
+## How to use it
+
+`fhirctl audit keygen --keystore NAME` stores the private signing key in the keystore and writes only `NAME.pub`. Sign a run with `--audit-key keystore:NAME`. Under a tenant the entry is stored as `<tenant>.NAME`.
+
 ## Where secrets go
 
 | Machine | Where the secret is kept |
@@ -13,7 +17,7 @@ fhirctl signs its audit log with a private key. That key has to live somewhere s
 
 fhirctl picks the system store when its tool is installed. Set `FHIRCTL_KEYSTORE=file` to use the encrypted file even then.
 
-The encrypted file lives in your user settings folder (`fhirctl/keystore.enc`), only you can read it (permission 0600), and fhirctl refuses to open it if other users can. The passphrase is stretched with PBKDF2 (600,000 rounds of SHA-256) into an AES-256-GCM key. Every save uses a new random salt.
+The commands keep the encrypted file at `keystore.enc` in `FHIRCTL_HOME` (default `~/.fhirctl`), or in the tenant's `keys` folder when `FHIRCTL_TENANT` is set. The library on its own defaults to your user settings folder (`fhirctl/keystore.enc`). Only you can read the file (permission 0600), and fhirctl refuses to open it if other users can. The passphrase is stretched with PBKDF2 (600,000 rounds of SHA-256) into an AES-256-GCM key. Every save uses a new random salt.
 
 ## What is protected
 
@@ -31,6 +35,7 @@ The encrypted file lives in your user settings folder (`fhirctl/keystore.enc`), 
 
 ## For whoever builds this
 
+- Commands: `cmd/fhirctl/scope.go` (`keygenKeystore`, `loadAuditKey`, `openKeystore`). Command tests force the file backend with `FHIRCTL_KEYSTORE=file` and never touch a real keychain.
 - Package: `internal/keystore`. Interface `Keystore` with `Get`, `Set`, `Delete`; `Open(Options)` picks a backend and returns its name. Backends: `MacKeychain`, `SecretService`, `WindowsDPAPI`, `File`. Missing secrets return `keystore.ErrNotFound`; `Delete` of a missing name succeeds.
 - Commands run through the `Runner` interface. `ExecRunner` detaches the child from the terminal (a new session on Unix) so `security add-generic-password -w` reads the secret from input instead of prompting.
 - Secrets are base64 encoded in the OS stores, so binary keys survive.

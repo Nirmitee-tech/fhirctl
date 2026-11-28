@@ -15,6 +15,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/audit"
 	"github.com/Nirmitee-tech/fhirctl/internal/mask"
 	"github.com/Nirmitee-tech/fhirctl/internal/ndjson"
+	"github.com/Nirmitee-tech/fhirctl/internal/tenant"
 )
 
 var version = "0.0.0-dev"
@@ -35,6 +36,9 @@ Commands:
   fhirctl version                    Show the version.
   fhirctl mask < in.ndjson > out     Remove direct identifiers from each resource.
   fhirctl audit keygen <name>        Make <name>.key and <name>.pub for signing audit logs.
+  fhirctl audit keygen --keystore NAME
+                                     Keep the private key in the OS keystore; write NAME.pub.
+                                     Then sign with --audit-key keystore:NAME.
   fhirctl audit verify <log> <pub>   Check that an audit log has not been changed.
 
 Login: set FHIRCTL_FROM_TOKEN / FHIRCTL_TO_TOKEN for a bearer token, or
@@ -44,6 +48,10 @@ aws, gcp, gcp-metadata, azure, azure-mi. Secrets are read from the environment o
 
 Network: FHIRCTL_PROXY, FHIRCTL_CA_FILE, FHIRCTL_CA_REPLACE=1, FHIRCTL_CLIENT_CERT,
 FHIRCTL_CLIENT_KEY, FHIRCTL_MIN_TLS (1.2 or 1.3), FHIRCTL_INSECURE=1 (test labs only).
+
+Tenants: set FHIRCTL_TENANT=ID to keep output, checkpoint, audit and key paths
+inside FHIRCTL_HOME/tenants/ID (FHIRCTL_HOME defaults to ~/.fhirctl).
+Keystore: FHIRCTL_KEYSTORE=file with FHIRCTL_KEYSTORE_PASSPHRASE uses an encrypted file.
 
 Exit codes: 0 success, 1 problems found or a run failed, 2 wrong usage.
 `
@@ -114,7 +122,20 @@ func cmdMask(in io.Reader, out, errw io.Writer) error {
 }
 
 func cmdAudit(args []string, out io.Writer) error {
+	if len(args) == 3 && args[0] == "keygen" && args[1] == "--keystore" {
+		pubPath, err := keygenKeystore(getenv, args[2])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Stored the private key in the keystore as %q and wrote %s. Use --audit-key keystore:%s.\n", args[2], pubPath, args[2])
+		return nil
+	}
 	if len(args) == 2 && args[0] == "keygen" {
+		base := args[1]
+		if err := inTenant(tenant.KeysDir, &base); err != nil {
+			return err
+		}
+		args = []string{"keygen", base}
 		pub, priv, err := ed25519.GenerateKey(nil)
 		if err != nil {
 			return err
@@ -149,5 +170,5 @@ func cmdAudit(args []string, out io.Writer) error {
 		fmt.Fprintf(out, "OK: %d records verified. Last hash %s. Keep this hash elsewhere to detect records deleted from the end.\n", n, last)
 		return nil
 	}
-	return errors.New("use 'fhirctl audit keygen <name>' or 'fhirctl audit verify <log> <pub>'")
+	return errors.New("use 'fhirctl audit keygen <name>', 'fhirctl audit keygen --keystore NAME' or 'fhirctl audit verify <log> <pub>'")
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/labels"
 	"github.com/Nirmitee-tech/fhirctl/internal/ndjson"
 	"github.com/Nirmitee-tech/fhirctl/internal/scrub"
+	"github.com/Nirmitee-tech/fhirctl/internal/tenant"
 )
 
 // protectReport holds counts only. It must never hold patient data.
@@ -40,6 +41,9 @@ func cmdProtect(args []string, out io.Writer) error {
 		return errors.New("protect needs an input folder and an output folder: fhirctl protect IN OUT")
 	}
 	in, outDir := fs.Arg(0), fs.Arg(1)
+	if err := inTenant(tenant.DataDir, &in, &outDir); err != nil {
+		return err
+	}
 	if abs1, _ := filepath.Abs(in); abs1 == mustAbs(outDir) {
 		return errors.New("the output folder must differ from the input folder")
 	}

@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,6 +20,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/fhir"
 	"github.com/Nirmitee-tech/fhirctl/internal/ndjson"
 	"github.com/Nirmitee-tech/fhirctl/internal/netcfg"
+	"github.com/Nirmitee-tech/fhirctl/internal/tenant"
 	"github.com/Nirmitee-tech/fhirctl/internal/transfer"
 	"github.com/Nirmitee-tech/fhirctl/internal/validate"
 )
@@ -117,19 +116,18 @@ func auditFor(logPath, keyPath string) (*audit.Writer, func() error, error) {
 	if logPath == "" || keyPath == "" {
 		return nil, nil, errors.New("use --audit-log and --audit-key together")
 	}
-	kb, err := os.ReadFile(keyPath)
+	key, err := loadAuditKey(getenv, keyPath)
 	if err != nil {
 		return nil, nil, err
 	}
-	key, err := hex.DecodeString(strings.TrimSpace(string(kb)))
-	if err != nil || len(key) != ed25519.PrivateKeySize {
-		return nil, nil, errors.New("audit key is not a fhirctl key. Make one with 'fhirctl audit keygen <name>'")
+	if err := inTenant(tenant.AuditDir, &logPath); err != nil {
+		return nil, nil, err
 	}
 	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, nil, fmt.Errorf("audit log %s: %w. Use a new file for each run", logPath, err)
 	}
-	return audit.NewWriter(f, ed25519.PrivateKey(key)), f.Close, nil
+	return audit.NewWriter(f, key), f.Close, nil
 }
 
 func types(s string) []string {
@@ -158,6 +156,9 @@ func cmdExport(args []string, out io.Writer) error {
 	}
 	if *ts == "" || *dir == "" {
 		return errors.New("export needs --types and --out")
+	}
+	if err := inTenant(tenant.DataDir, dir); err != nil {
+		return err
 	}
 	c, err := clientFor(*from, "FROM")
 	if err != nil {
@@ -209,6 +210,9 @@ func cmdImport(args []string, out io.Writer) error {
 		return errors.New("import needs one folder of .ndjson files")
 	}
 	dir := fs.Arg(0)
+	if err := inTenant(tenant.DataDir, &dir, ck); err != nil {
+		return err
+	}
 	if *ck == "" {
 		*ck = filepath.Join(dir, ".fhirctl-checkpoint.json")
 	}
