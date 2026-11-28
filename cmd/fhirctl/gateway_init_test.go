@@ -72,7 +72,7 @@ func TestGatewayCommandErrors(t *testing.T) {
 		want string
 	}{
 		{"", []string{"gateway"}, 2, "Usage"},
-		{"", []string{"gateway", "frobnicate"}, 2, "not a gateway command"},
+		{"", []string{"gateway", "frobnicate"}, 2, unknownGatewayWant()},
 		{"", []string{"gateway", "init"}, 2, "Usage"},
 		{"", []string{"gateway", "init", "--nope"}, 1, "flag provided but not defined"},
 		{"short\n", []string{"gateway", "init", "--deployment", "x", "--dir", filepath.Join(dir, "a"), "--passphrase-fd", "0"}, 1, "at least 12"},
@@ -204,4 +204,13 @@ func exitCode(err error) int {
 		return ee.ExitCode()
 	}
 	return -1
+}
+
+// unknownGatewayWant is the message for an unknown gateway subcommand. On
+// Windows the platform refusal comes first.
+func unknownGatewayWant() string {
+	if runtime.GOOS == "windows" {
+		return "not supported on Windows"
+	}
+	return "not a gateway command"
 }

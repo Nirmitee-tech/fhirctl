@@ -3,6 +3,7 @@ package hostcheck
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,9 @@ import (
 )
 
 func TestInstallThenStartPasses(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	p := newPKI(t, "ok")
 	f, s := host(t, p)
@@ -33,6 +37,9 @@ func TestInstallThenStartPasses(t *testing.T) {
 
 // T90a: each change after install stops startup as a host-check mismatch.
 func TestHostCheckRecordMismatch(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	p := newPKI(t, "rec")
 	dial := upstream(t, p, tls0, status(401))
@@ -87,6 +94,9 @@ func TestHostCheckRecordMismatch(t *testing.T) {
 }
 
 func TestHostCheckRecordAgeWarning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	p := newPKI(t, "age")
 	f, s := host(t, p)
@@ -157,6 +167,9 @@ func TestCheckerModes(t *testing.T) {
 }
 
 func TestInstallApproversRecorded(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	p := newPKI(t, "appr")
 	f, s := host(t, p)
@@ -172,6 +185,9 @@ func TestInstallApproversRecorded(t *testing.T) {
 // T37 (macOS): after the agent user's groups change, install refuses while
 // any agent-user process runs; with the same groups it passes.
 func TestInstallMacProcessesAfterGroupChange(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	p := newPKI(t, "pgrep")
 	f, s := host(t, p)

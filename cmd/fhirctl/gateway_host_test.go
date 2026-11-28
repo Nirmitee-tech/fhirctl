@@ -86,6 +86,9 @@ func TestBinaryGatewayDoctorRealHost(t *testing.T) {
 }
 
 func TestBinaryGatewayHostUsage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	a, _ := deploymentDirs(t)
 	cfg := filepath.Join(a, "gateway.json")
@@ -161,6 +164,9 @@ func components(p string) []string {
 }
 
 func TestGatewayInstallThenDoctorFake(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	a, _ := deploymentDirs(t)
 	cfg := filepath.Join(a, "gateway.json")

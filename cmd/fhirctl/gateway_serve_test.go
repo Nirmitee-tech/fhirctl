@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -51,6 +52,9 @@ func serveArgs(dir, url string) []string {
 
 // Binary test: the real fhirctl serves a legacy and a modern client.
 func TestBinaryGatewayServe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	dir, url := serveFixture(t)
 	in := strings.Join([]string{
@@ -118,6 +122,9 @@ func TestBinaryGatewayServe(t *testing.T) {
 }
 
 func TestGatewayServeRefusals(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	dir, url := serveFixture(t)
 	base := serveArgs(dir, url)[2:]

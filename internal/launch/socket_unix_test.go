@@ -123,7 +123,9 @@ func TestServerRefusesSameUser(t *testing.T) {
 	ran := make(chan bool, 1)
 	p, log, stop := startServer(t, RealOS(), agentSet{me(t): true}, func(context.Context, net.Conn, gwcore.IdentitySource) { ran <- true })
 	var out bytes.Buffer
-	if err := Bridge(nil, RealOS(), p, strings.NewReader("{}"), &out); err != nil {
+	// The server closes a refused connection at once. Depending on timing the
+	// bridge sees a clean close or a reset (seen on Linux CI), so either is fine.
+	if err := Bridge(nil, RealOS(), p, strings.NewReader("{}"), &out); err != nil && !strings.Contains(err.Error(), "connection to the gateway broke") {
 		t.Fatal(err)
 	}
 	stop()

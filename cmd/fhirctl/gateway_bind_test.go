@@ -270,6 +270,9 @@ func TestGatewayDeliveryExitCodes(t *testing.T) {
 }
 
 func TestGatewayBindUsageErrors(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	d := bindDeployment(t)
 	pol := d.policyFor(t, true)
@@ -348,6 +351,9 @@ func TestGatewayWindowsRefusal(t *testing.T) {
 
 // An admin key from another deployment is refused as a signer.
 func TestGatewaySignerOtherDeployment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	d := bindDeployment(t)
 	_, b := deploymentDirs(t)

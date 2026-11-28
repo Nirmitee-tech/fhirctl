@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,9 @@ import (
 // the text only; whether systemd and launchd start them as the gateway user
 // is setup trial row S1.
 func TestDeployTemplates(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	root := filepath.Join("..", "..", "deploy")
 	units, _ := filepath.Glob(filepath.Join(root, "systemd", "*.service"))

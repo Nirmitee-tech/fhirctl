@@ -2,6 +2,7 @@ package hostcheck
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -221,6 +222,9 @@ func TestHostID(t *testing.T) {
 // T90a: install refuses when the gateway user cannot list /etc/sudoers.d
 // (0750, the RHEL-family mode from package knowledge).
 func TestInstallSudoersDirMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	p := newPKI(t, "sdmode")
 	f, s := host(t, p)
@@ -241,6 +245,9 @@ func TestInstallSudoersDirMode(t *testing.T) {
 // T40: install as a whole with the sudo launcher and a bad rule; and with
 // the agent's sudo listing failing.
 func TestInstallSudoLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	p := newPKI(t, "sudo")
 	f, s := host(t, p)

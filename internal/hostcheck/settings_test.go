@@ -3,6 +3,7 @@ package hostcheck
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -14,6 +15,9 @@ func validSettingsJSON() map[string]any {
 }
 
 func TestParseSettings(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	enc := func(m map[string]any) []byte { b, _ := json.Marshal(m); return b }
 	if s, err := ParseSettings(enc(validSettingsJSON())); err != nil || s.probeTypes()[0] != "Patient" {

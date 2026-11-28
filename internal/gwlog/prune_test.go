@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +167,9 @@ func TestT64PruneFlow(t *testing.T) {
 }
 
 func TestCommitRefusals(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")
+	}
 	t.Parallel()
 	r := newRig(t)
 	w := r.open(t, nil)

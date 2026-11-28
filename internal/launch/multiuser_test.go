@@ -136,7 +136,12 @@ func TestMultiuserSocketPeerCredentials(t *testing.T) {
 		var o, e bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &o, &e
 		if err := cmd.Run(); err != nil {
-			t.Fatalf("%s: %v %s", asUser, err, e.String())
+			// A refused caller may see the server's close as a reset (seen on
+			// Linux CI). That is a refusal, not a failure. The checks below
+			// still require no "pong" and the logged reason.
+			if !strings.Contains(e.String(), "connection to the gateway broke") {
+				t.Fatalf("%s: %v %s", asUser, err, e.String())
+			}
 		}
 		return o.String()
 	}
