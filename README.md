@@ -37,6 +37,13 @@ make build       # one static binary in bin/
 - [Roadmap](docs/ROADMAP.md): milestones.
 - [Testing](docs/TESTING.md): how the tests stay fast at scale.
 
-Security: see [SECURITY.md](SECURITY.md).
+## Security and FAQ
+
+- [FAQ](docs/FAQ.md): short answers to common questions.
+- [Data map](docs/security/data-map.md): what fhirctl reads, writes and sends.
+- [Threat model](docs/security/threat-model.md): threats, controls and the risks still open.
+- [Controls](docs/security/controls.md): each control and the test that checks it. Using fhirctl does not make anyone compliant.
+- [Questionnaire answers](docs/security/questionnaire.md): common vendor security questions, about the tool only.
+- To report a problem: [SECURITY.md](SECURITY.md).
 
 License: [Apache 2.0](LICENSE). Copyright 2026 Nirmitee.io.
