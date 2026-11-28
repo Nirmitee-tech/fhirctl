@@ -28,7 +28,17 @@
 
 ## The fake FHIR server
 
-`internal/fhirtest` is an in-memory FHIR server. Each test starts its own server, so tests never share state and can run in parallel. The server pages search results two at a time, so every test exercises paging. It can also inject any status code (429, 503, 401, 422) on chosen requests. It counts requests and writes, so a test can check exactly-once writing.
+`internal/fhirtest` is an in-memory FHIR server. Each test starts its own server, so tests never share state and can run in parallel. The server pages search results two at a time, so every test exercises paging. It can also inject any status code (429, 503, 401, 422) on chosen requests. It counts requests and writes, so a test can check exactly-once writing. It also records every request with its headers, tracks versions, and supports POST, PATCH, `If-Match`, `_history`, per-agent logins and a closed TLS mode. See [features/fake-server.md](features/fake-server.md).
+
+## Fast-suite time
+
+`make time-fast` times `go test -count=1 ./...` and prints each run and the median (`make time-fast RUNS=5 FLAGS=-race` for five runs with the race detector).
+
+| Measured | Machine | Result |
+|---|---|---|
+| 28 Nov 2026, 3 runs, no race detector | MacBook, Apple M4 Pro, 12 cores, macOS, load average about 22 during the runs | 10.98 s, 9.77 s, 8.18 s wall; median 9.8 s |
+
+This is one laptop under heavy load on one day, so it is a rough guide and fails nothing. The baseline that will set a budget is the CI Linux runner, five runs with the race detector; it has not been measured yet.
 
 Real-server tests run HAPI FHIR in Docker as a separate tagged suite (`make test-integration`). See [features/integration-tests.md](features/integration-tests.md).
 

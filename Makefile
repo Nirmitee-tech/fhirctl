@@ -1,8 +1,10 @@
-.PHONY: test test-race cover bench lint build test-integration release-check
+.PHONY: test test-race time-fast cover bench lint build test-integration release-check
 test:        ## Fast feedback: all tests, in parallel
 	go test -count=1 ./...
 test-race:   ## Same tests with the race detector
 	go test -count=1 -race ./...
+time-fast:   ## Time the fast suite: make time-fast RUNS=5 FLAGS=-race
+	sh scripts/time-fast-suite.sh $(or $(RUNS),1) $(FLAGS)
 cover:       ## Coverage including the tests that run the real binary
 	rm -rf .cover && mkdir -p .cover/unit .cover/bin
 	FHIRCTL_COVERDIR=$(CURDIR)/.cover/bin go test -count=1 -cover -coverpkg=./... ./... -args -test.gocoverdir=$(CURDIR)/.cover/unit
