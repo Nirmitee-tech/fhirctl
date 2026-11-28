@@ -1,0 +1,56 @@
+{
+  "format": "fhirctl.policy.v1",
+  "description": "Starting point: an agent reads a masked view of one patient and may propose Task drafts. Every proposal needs approval by a second person who is not the one bound to the session. Replace the person IDs and keys with your own.",
+  "serial": 1,
+  "not_after": "2027-06-30T00:00:00Z",
+  "persons": {
+    "clinician-1": {},
+    "binder-1": {
+      "keys": [
+        {
+          "key_id": "0000000000000000000000000000000000000000000000000000000000000001",
+          "public_key": "REPLACE-WITH-PUBLIC-KEY-FROM-KEYGEN"
+        }
+      ]
+    },
+    "approver-1": {
+      "keys": [
+        {
+          "key_id": "0000000000000000000000000000000000000000000000000000000000000002",
+          "public_key": "REPLACE-WITH-PUBLIC-KEY-FROM-KEYGEN"
+        }
+      ]
+    }
+  },
+  "agents": {
+    "agent-1": {
+      "transport": "stdio",
+      "persons": ["clinician-1"],
+      "binders": ["binder-1"],
+      "approvers": ["approver-1"],
+      "read": {
+        "Patient": {
+          "fields": ["gender", "birthDate", "active"],
+          "search": ["_id"]
+        },
+        "Observation": {
+          "fields": ["status", "category", "code", "subject", "effective[x]", "value[x]"],
+          "search": ["patient", "code", "date"],
+          "patient_params": ["patient"]
+        },
+        "Task": {
+          "fields": ["status", "intent", "priority", "code", "description", "for", "authoredOn", "note"],
+          "search": ["patient", "status"],
+          "patient_params": ["patient"]
+        }
+      },
+      "write_types": {
+        "Task": {"paths": ["status", "priority", "description", "note"]}
+      },
+      "limits": {"max_per_call": 50, "per_minute": 30, "per_day": 2000},
+      "max_open_proposals": 5,
+      "max_proposals_per_hour": 20,
+      "max_token_lifetime": "15m"
+    }
+  }
+}

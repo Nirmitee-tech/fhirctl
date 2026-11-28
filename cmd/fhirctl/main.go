@@ -57,6 +57,13 @@ Commands:
                                      Keep the private key in the OS keystore; write NAME.pub.
                                      Then sign with --audit-key keystore:NAME.
   fhirctl audit verify <log> <pub>   Check that an audit log has not been changed.
+  fhirctl gateway init --deployment NAME
+                                     Make the deployment ID and admin key for a future
+                                     agent gateway (the gateway is not built yet).
+  fhirctl gateway keygen --person ID Make a binder, approver or revoker signing key.
+  fhirctl policy check FILE          Explain an agent policy and refuse leaky rules.
+  fhirctl policy sign FILE --config gateway.json --key admin.key
+                                     Sign an agent policy with the admin key.
 
 Login: set FHIRCTL_FROM_TOKEN / FHIRCTL_TO_TOKEN for a bearer token, or
 FHIRCTL_FROM_CLIENT_ID, _CLIENT_SECRET, _TOKEN_URL and _SCOPE for OAuth client
@@ -106,6 +113,10 @@ func run(args []string, in io.Reader, out, errw io.Writer) int {
 		err = cmdVerifySummary(args[1:], out)
 	case "flatten":
 		err = cmdFlatten(args[1:], out)
+	case "gateway":
+		err = cmdGateway(args[1:], in, out, errw)
+	case "policy":
+		err = cmdPolicy(args[1:], in, out, errw)
 	default:
 		fmt.Fprintf(errw, "Unknown command %q.\n\n%s", args[0], usage)
 		return 2

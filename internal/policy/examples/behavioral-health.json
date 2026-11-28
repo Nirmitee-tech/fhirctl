@@ -1,0 +1,50 @@
+{
+  "format": "fhirctl.policy.v1",
+  "description": "Starting point for a clinic that must keep behavioral health, substance use and reproductive health records away from the agent. Records labelled BH, MH, PSY, PSYTHPN, SUD, ETH, 42CFRPart2, SEX or STD are withheld because no label is allowed. The deny_codes list is a short starter list that YOU MUST REVIEW: codes match exactly, so F10.20 does not cover F10.21, and unlabelled records with other codes are released. Replace the person IDs and keys with your own.",
+  "serial": 1,
+  "not_after": "2027-06-30T00:00:00Z",
+  "persons": {
+    "clinician-1": {},
+    "binder-1": {
+      "keys": [
+        {
+          "key_id": "0000000000000000000000000000000000000000000000000000000000000001",
+          "public_key": "REPLACE-WITH-PUBLIC-KEY-FROM-KEYGEN"
+        }
+      ]
+    }
+  },
+  "agents": {
+    "agent-1": {
+      "transport": "stdio",
+      "persons": ["clinician-1"],
+      "binders": ["binder-1"],
+      "read": {
+        "Patient": {
+          "fields": ["gender", "birthDate"],
+          "search": ["_id"]
+        },
+        "Condition": {
+          "fields": ["clinicalStatus", "category", "code", "subject", "onset[x]"],
+          "search": ["patient", "clinical-status"],
+          "patient_params": ["patient"]
+        },
+        "Observation": {
+          "fields": ["status", "category", "code", "subject", "effective[x]", "value[x]"],
+          "search": ["patient", "category", "date"],
+          "patient_params": ["patient"]
+        }
+      },
+      "deny_codes": [
+        {"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "F10.20"},
+        {"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "F11.20"},
+        {"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "F32.9"},
+        {"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "F41.1"},
+        {"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "Z30.09"},
+        {"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "Z33.1"}
+      ],
+      "limits": {"max_per_call": 50, "per_minute": 30, "per_day": 2000},
+      "max_token_lifetime": "15m"
+    }
+  }
+}

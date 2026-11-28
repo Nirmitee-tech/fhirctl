@@ -1,0 +1,12 @@
+{
+  "format": "fhirctl.policy.v1",
+  "description": "Starter that allows nothing. Add read rules one type at a time, run fhirctl policy check after each change, and sign it when the check is clean.",
+  "serial": 1,
+  "not_after": "2027-06-30T00:00:00Z",
+  "agents": {
+    "agent-1": {
+      "transport": "stdio",
+      "limits": {"max_per_call": 1}
+    }
+  }
+}
