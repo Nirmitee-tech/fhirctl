@@ -111,3 +111,50 @@ func TestBinaryProtectUsage(t *testing.T) {
 		t.Errorf("shift: %d %s", code, out)
 	}
 }
+
+func TestBinaryRefusesLoginOverPlainHTTP(t *testing.T) {
+	t.Parallel()
+	out, code := runBin(t, []string{"FHIRCTL_FROM_TOKEN=abc"}, "export", "--from", "http://fhir.example.org/fhir", "--types", "Patient", "--out", t.TempDir())
+	if code != 1 || !strings.Contains(out, "unencrypted") {
+		t.Fatalf("%d: %s", code, out)
+	}
+	// Loopback is allowed: local test servers use http.
+	s := fhirtest.New()
+	defer s.Close()
+	s.Token.Store("abc")
+	if out, code := runBin(t, []string{"FHIRCTL_FROM_TOKEN=abc"}, "export", "--from", s.URL, "--types", "Patient", "--out", t.TempDir()); code != 0 {
+		t.Fatalf("loopback: %d %s", code, out)
+	}
+}
+
+func TestPlainHTTPRemote(t *testing.T) {
+	t.Parallel()
+	for u, want := range map[string]bool{
+		"http://fhir.example.org": true, "http://10.0.0.5:8080/fhir": true,
+		"https://fhir.example.org": false, "http://localhost:8080": false,
+		"http://127.0.0.1:9": false, "http://[::1]:9": false, "::bad": false,
+	} {
+		if got := plainHTTPRemote(u); got != want {
+			t.Errorf("%s = %v", u, got)
+		}
+	}
+}
+
+func TestBinaryProtectMasksStructuredFields(t *testing.T) {
+	t.Parallel()
+	in, out := t.TempDir(), filepath.Join(t.TempDir(), "o")
+	_ = os.WriteFile(filepath.Join(in, "Patient.ndjson"), []byte(protectPatient+"\n"), 0o600)
+	if msg, code := runBin(t, nil, "protect", in, out); code != 0 {
+		t.Fatalf("%d %s", code, msg)
+	}
+	b, _ := os.ReadFile(filepath.Join(out, "Patient.ndjson"))
+	if strings.Contains(string(b), "Okonkwo") || strings.Contains(string(b), "555-201-3344") || !strings.Contains(string(b), `"id":"p1"`) {
+		t.Fatalf("structured identifiers kept: %s", b)
+	}
+	out2 := filepath.Join(t.TempDir(), "o2")
+	runBin(t, nil, "protect", "--keep-structured", in, out2)
+	b2, _ := os.ReadFile(filepath.Join(out2, "Patient.ndjson"))
+	if !strings.Contains(string(b2), "Okonkwo") {
+		t.Fatalf("--keep-structured masked anyway: %s", b2)
+	}
+}

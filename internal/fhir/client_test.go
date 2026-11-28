@@ -268,3 +268,64 @@ func TestSignerRunsOnEveryAttempt(t *testing.T) {
 		t.Fatalf("signed %d times, want 2", hs.calls.Load())
 	}
 }
+
+func TestSearchRefusesNextLinkToOtherHost(t *testing.T) {
+	t.Parallel()
+	var evilHits atomic.Int64
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		evilHits.Add(1)
+		w.Write([]byte(`{"resourceType":"Bundle"}`))
+	}))
+	defer evil.Close()
+	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"resourceType":"Bundle","link":[{"relation":"next","url":%q}],"entry":[{"resource":{"resourceType":"Patient","id":"a"}}]}`, evil.URL+"/Patient?page=2&token=x")
+	}))
+	defer src.Close()
+	c := New(src.URL, StaticToken("secret"))
+	_, err := c.Search(context.Background(), "Patient", nil, func(json.RawMessage) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "different host") || strings.Contains(err.Error(), "token=x") {
+		t.Fatalf("err=%v", err)
+	}
+	if evilHits.Load() != 0 {
+		t.Fatal("credentials were sent to another host")
+	}
+}
+
+func TestResponseSizeLimit(t *testing.T) {
+	t.Parallel()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(strings.Repeat("x", 2048)))
+	}))
+	defer ts.Close()
+	c := New(ts.URL, nil)
+	c.MaxResponse = 1024
+	if _, err := c.Read(context.Background(), "Patient", "a"); err == nil || !strings.Contains(err.Error(), "larger than 1024 bytes") {
+		t.Fatalf("err=%v", err)
+	}
+	c.MaxResponse = 4096
+	if _, err := c.Read(context.Background(), "Patient", "a"); err != nil {
+		t.Fatalf("under the limit: %v", err)
+	}
+}
+
+func TestSameOrigin(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"https://h/fhir", "https://h/fhir/Patient?x", true},
+		{"https://h/fhir", "https://H/other", true},
+		{"https://h/fhir", "http://h/fhir", false},
+		{"https://h/fhir", "https://h:8443/fhir", false},
+		{"https://h/fhir", "https://evil/fhir", false},
+		{"https://h/fhir", "::bad", false},
+	} {
+		if got := sameOrigin(c.a, c.b); got != c.want {
+			t.Errorf("%s vs %s = %v", c.a, c.b, got)
+		}
+	}
+	if redactQuery("https://u:p@h/x?token=1") != "https://h/x" || redactQuery("::bad") != "(unparseable URL)" {
+		t.Error("redactQuery")
+	}
+}

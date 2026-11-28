@@ -78,6 +78,24 @@ func (c *ClientCredentials) Token(ctx context.Context, force bool) (string, erro
 	return c.tok, nil
 }
 
+// DefaultMaxResponse is the largest response body accepted by default (256 MiB).
+const DefaultMaxResponse = 256 << 20
+
+// sameOrigin reports whether u has the same scheme and host (with port) as base.
+func sameOrigin(base, u string) bool {
+	b, err1 := url.Parse(base)
+	x, err2 := url.Parse(u)
+	return err1 == nil && err2 == nil && strings.EqualFold(b.Scheme, x.Scheme) && strings.EqualFold(b.Host, x.Host)
+}
+
+func redactQuery(u string) string {
+	if x, err := url.Parse(u); err == nil {
+		x.RawQuery, x.User = "", nil
+		return x.String()
+	}
+	return "(unparseable URL)"
+}
+
 // RequestSigner signs a request just before it is sent, for example with AWS
 // SigV4. body is the exact request body (nil for none). It runs on every attempt.
 type RequestSigner interface {
@@ -91,6 +109,8 @@ type Client struct {
 	Auth       TokenSource   // nil means no bearer token
 	Signer     RequestSigner // nil means no request signing
 	MaxRetries int
+	// MaxResponse caps one response body, in bytes. Zero means DefaultMaxResponse.
+	MaxResponse int64
 	// Sleep is replaced in tests so retries do not wait.
 	Sleep func(time.Duration)
 }
@@ -155,7 +175,15 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte) ([]byte,
 			c.Sleep(backoff(attempt))
 			continue
 		}
-		data, rerr := io.ReadAll(resp.Body)
+		max := c.MaxResponse
+		if max <= 0 {
+			max = DefaultMaxResponse
+		}
+		data, rerr := io.ReadAll(io.LimitReader(resp.Body, max+1))
+		if rerr == nil && int64(len(data)) > max {
+			resp.Body.Close()
+			return nil, fmt.Errorf("%s %s: response is larger than %d bytes. Use a smaller _count, or raise the limit", method, u, max)
+		}
 		resp.Body.Close()
 		switch {
 		case resp.StatusCode < 300 && rerr == nil:
@@ -260,6 +288,11 @@ func (c *Client) Search(ctx context.Context, resourceType string, params url.Val
 			if l.Relation == "next" {
 				next = l.URL
 			}
+		}
+		// The login header goes with every page request, so a next link must stay
+		// on the server the user named. A server that points elsewhere is refused.
+		if next != "" && !sameOrigin(c.Base, next) {
+			return n, fmt.Errorf("search %s: the server's next-page link %q points to a different host than %s. Refusing to send credentials there", resourceType, redactQuery(next), c.Base)
 		}
 	}
 	return n, nil

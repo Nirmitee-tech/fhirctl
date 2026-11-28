@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Nirmitee-tech/fhirctl/internal/labels"
+	"github.com/Nirmitee-tech/fhirctl/internal/mask"
 	"github.com/Nirmitee-tech/fhirctl/internal/ndjson"
 	"github.com/Nirmitee-tech/fhirctl/internal/scrub"
 	"github.com/Nirmitee-tech/fhirctl/internal/tenant"
@@ -34,6 +35,7 @@ type protectReport struct {
 func cmdProtect(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("protect", flag.ContinueOnError)
 	allow := fs.String("allow-labels", "", "comma-separated sensitivity labels to release, for example PSY,HIV. Default: none")
+	keepStructured := fs.Bool("keep-structured", false, "keep name, telecom, address, birthDate, identifier and photo fields unchanged (they are masked by default)")
 	dates := fs.String("dates", "replace", "dates in free text: replace (write [DATE]) or shift")
 	shift := fs.Int("shift-days", 0, "days to move dates by, with --dates shift")
 	akey := fs.String("audit-key", "", "audit signing key file; signs run-summary.json")
@@ -97,7 +99,7 @@ func cmdProtect(args []string, out io.Writer) error {
 		if strings.HasSuffix(p, ".errors.ndjson") {
 			continue
 		}
-		if err := protectFile(p, filepath.Join(outDir, filepath.Base(p)), pol, sc, &sum, &rep); err != nil {
+		if err := protectFile(p, filepath.Join(outDir, filepath.Base(p)), *keepStructured, pol, sc, &sum, &rep); err != nil {
 			return err
 		}
 	}
@@ -118,7 +120,7 @@ func cmdProtect(args []string, out io.Writer) error {
 
 func mustAbs(p string) string { a, _ := filepath.Abs(p); return a }
 
-func protectFile(src, dst string, pol *labels.Policy, sc *scrub.Scrubber, sum *labels.Summary, rep *protectReport) error {
+func protectFile(src, dst string, keepStructured bool, pol *labels.Policy, sc *scrub.Scrubber, sum *labels.Summary, rep *protectReport) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return err
@@ -136,7 +138,15 @@ func protectFile(src, dst string, pol *labels.Policy, sc *scrub.Scrubber, sum *l
 		if !r.Released {
 			return nil
 		}
-		clean, sr, err := sc.Resource(r.Resource)
+		res := r.Resource
+		if !keepStructured {
+			m, err := mask.Resource(res)
+			if err != nil {
+				return err
+			}
+			res = m
+		}
+		clean, sr, err := sc.Resource(res)
 		if err != nil {
 			return err
 		}

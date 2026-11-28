@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	neturl "net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -33,6 +35,20 @@ var getenv = os.Getenv
 
 // authKinds lists the valid values of FHIRCTL_<SIDE>_AUTH.
 const authKinds = "token, oauth, aws, gcp, gcp-metadata, azure, azure-mi"
+
+// plainHTTPRemote reports an http:// URL whose host is not this machine.
+func plainHTTPRemote(raw string) bool {
+	u, err := neturl.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	h := u.Hostname()
+	if h == "localhost" {
+		return false
+	}
+	ip := net.ParseIP(h)
+	return ip == nil || !ip.IsLoopback()
+}
 
 // clientFor builds a client for one side ("FROM" or "TO"). Secrets come from the
 // environment, never from flags, so they stay out of shell history and process lists.
@@ -89,19 +105,26 @@ func clientFor(url, prefix string) (*fhir.Client, error) {
 		if err != nil {
 			return nil, err
 		}
+		sa.HTTP = hc
 		c.Auth = sa
 	case "gcp-metadata":
-		c.Auth = &gcp.Metadata{}
+		c.Auth = &gcp.Metadata{HTTP: hc}
 	case "azure":
 		cc, err := azure.ClientCredentialsFromEnv(url)
 		if err != nil {
 			return nil, err
 		}
+		cc.HTTP = hc
 		c.Auth = cc
 	case "azure-mi":
-		c.Auth = azure.ManagedIdentityFromEnv(url)
+		mi := azure.ManagedIdentityFromEnv(url)
+		mi.HTTP = hc
+		c.Auth = mi
 	default:
 		return nil, fmt.Errorf("FHIRCTL_%s_AUTH=%q is not known. Use one of: %s", prefix, kind, authKinds)
+	}
+	if kind != "" && plainHTTPRemote(url) && getenv("FHIRCTL_ALLOW_HTTP") != "1" {
+		return nil, fmt.Errorf("%s uses http://, so the login would travel unencrypted. Use https://, or set FHIRCTL_ALLOW_HTTP=1 for a test lab", url)
 	}
 	return c, nil
 }
