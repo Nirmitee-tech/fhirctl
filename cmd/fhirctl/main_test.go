@@ -35,6 +35,17 @@ func TestRunMask(t *testing.T) {
 	}
 }
 
+func TestRunVersionDefaults(t *testing.T) {
+	t.Parallel()
+	var out, errw bytes.Buffer
+	if code := run([]string{"version"}, nil, &out, &errw); code != 0 {
+		t.Fatalf("code=%d", code)
+	}
+	if got := out.String(); got != "fhirctl 0.0.0-dev (commit none, built unknown)\n" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 // Integration: build the real binary once and drive it like a user.
 var bin string
 
@@ -63,7 +74,24 @@ func TestMain(m *testing.M) {
 func TestBinaryVersion(t *testing.T) {
 	t.Parallel()
 	out, err := exec.Command(bin, "version").Output()
-	if err != nil || strings.TrimSpace(string(out)) == "" {
+	if err != nil || strings.TrimSpace(string(out)) != "fhirctl 0.0.0-dev (commit none, built unknown)" {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+}
+
+// The release build sets these with -ldflags -X; check that the injected values reach the output.
+func TestBinaryVersionLdflags(t *testing.T) {
+	t.Parallel()
+	b := filepath.Join(t.TempDir(), "fhirctl-ver")
+	if runtime.GOOS == "windows" {
+		b += ".exe"
+	}
+	ld := "-X main.version=1.2.3 -X main.commit=abc1234 -X main.date=2026-11-28T00:00:00Z"
+	if out, err := exec.Command("go", "build", "-ldflags", ld, "-o", b, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	out, err := exec.Command(b, "version").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "fhirctl 1.2.3 (commit abc1234, built 2026-11-28T00:00:00Z)" {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
 }

@@ -1,4 +1,4 @@
-.PHONY: test test-race cover bench lint build test-integration
+.PHONY: test test-race cover bench lint build test-integration release-check
 test:        ## Fast feedback: all tests, in parallel
 	go test -count=1 ./...
 test-race:   ## Same tests with the race detector
@@ -16,3 +16,11 @@ build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/fhirctl ./cmd/fhirctl
 test-integration:  ## Real HAPI FHIR servers in Docker (needs Docker; about 1 to 2 minutes)
 	go test -count=1 -tags integration -v -timeout 15m ./test/integration/
+release-check:  ## Validate .goreleaser.yaml and build a local snapshot (nothing is published)
+	go run github.com/goreleaser/goreleaser/v2@latest check
+	if command -v syft >/dev/null 2>&1; then \
+		go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean --skip=publish,sign; \
+	else \
+		echo "syft not found: skipping SBOMs"; \
+		go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean --skip=publish,sign,sbom; \
+	fi

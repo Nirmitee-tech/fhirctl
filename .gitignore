@@ -3,3 +3,4 @@ cover.out
 *.key
 .cover/
 .DS_Store
+dist/

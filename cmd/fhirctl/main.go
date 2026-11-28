@@ -18,7 +18,17 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/tenant"
 )
 
-var version = "0.0.0-dev"
+// Set at release time by GoReleaser through -ldflags -X. Dev builds keep these defaults.
+var (
+	version = "0.0.0-dev"
+	commit  = "none"
+	date    = "unknown"
+)
+
+// versionLine is what `fhirctl version` prints.
+func versionLine() string {
+	return fmt.Sprintf("fhirctl %s (commit %s, built %s)", version, commit, date)
+}
 
 const usage = `fhirctl: move, check and safely share FHIR data.
 
@@ -36,7 +46,7 @@ Commands:
   fhirctl seed --out DIR [--patients N] [--seed S] [--notes] [--to URL]
                                      Make synthetic test data. Not clinically realistic.
   fhirctl verify-summary DIR PUB     Check a signed run-summary.json and the files it lists.
-  fhirctl version                    Show the version.
+  fhirctl version                    Show the version, commit and build date.
   fhirctl mask < in.ndjson > out     Remove direct identifiers from each resource.
   fhirctl audit keygen <name>        Make <name>.key and <name>.pub for signing audit logs.
   fhirctl audit keygen --keystore NAME
@@ -69,7 +79,7 @@ func run(args []string, in io.Reader, out, errw io.Writer) int {
 	var err error
 	switch args[0] {
 	case "version":
-		fmt.Fprintln(out, version)
+		fmt.Fprintln(out, versionLine())
 	case "mask":
 		err = cmdMask(in, out, errw)
 	case "audit":

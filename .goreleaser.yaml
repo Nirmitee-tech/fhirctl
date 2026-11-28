@@ -1,0 +1,45 @@
+version: 2
+
+project_name: fhirctl
+
+builds:
+  - id: fhirctl
+    main: ./cmd/fhirctl
+    binary: fhirctl
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: fhirctl
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - SECURITY.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# One SPDX SBOM per archive, made by syft (syft must be on PATH).
+sboms:
+  - artifacts: archive
+
+changelog:
+  sort: asc
+
+release:
+  github:
+    owner: Nirmitee-tech
+    name: fhirctl
