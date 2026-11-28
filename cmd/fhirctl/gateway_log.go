@@ -47,7 +47,7 @@ func newLogFlags(name string, errw io.Writer) *logFlags {
 	}
 }
 
-func usageErr(errw io.Writer) error {
+func logUsageErr(errw io.Writer) error {
 	fmt.Fprint(errw, gatewayLogUsage)
 	return flag.ErrHelp
 }
@@ -102,7 +102,7 @@ func gatewayVerifyLog(args []string, out, errw io.Writer) error {
 		return err
 	}
 	if *lf.log == "" || *lf.store == "" || *lf.auditPub == "" || lf.fs.NArg() != 0 {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	cfg, err := readGatewayConfig(*lf.config)
 	if err != nil {
@@ -151,7 +151,7 @@ func gatewayReport(args []string, out, errw io.Writer) error {
 	}
 	if *lf.log == "" || lf.fs.NArg() != 0 || (*patient == "" && *session == "" && !*refusals) ||
 		(*patient != "" && *session != "") || (*format != "table" && *format != "jsonl") {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	q := gwlog.ReportQuery{Patient: *patient, Session: *session, Refusals: *refusals}
 	var err error
@@ -201,7 +201,7 @@ func gatewayExport(args []string, out, errw io.Writer) error {
 		return err
 	}
 	if *logPath == "" || *outPath == "" || fs.NArg() != 0 {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	b, err := os.ReadFile(*logPath)
 	if err != nil {
@@ -219,7 +219,7 @@ func gatewayExport(args []string, out, errw io.Writer) error {
 
 func gatewayPrune(args []string, in io.Reader, out, errw io.Writer) error {
 	if len(args) == 0 {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	switch args[0] {
 	case "prepare":
@@ -227,7 +227,7 @@ func gatewayPrune(args []string, in io.Reader, out, errw io.Writer) error {
 	case "commit":
 		return pruneCommit(args[1:], in, out, errw)
 	}
-	return usageErr(errw)
+	return logUsageErr(errw)
 }
 
 func prunePrepare(args []string, out, errw io.Writer) error {
@@ -241,7 +241,7 @@ func prunePrepare(args []string, out, errw io.Writer) error {
 		return err
 	}
 	if *lf.log == "" || *before == "" || *export == "" || *auditKey == "" || *admin == "" || *draftPath == "" || lf.fs.NArg() != 0 {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	cfg, err := readGatewayConfig(*lf.config)
 	if err != nil {
@@ -286,13 +286,13 @@ func pruneCommit(args []string, in io.Reader, out, errw io.Writer) error {
 	// The signed checkpoint comes on standard input ("-"), so the gateway
 	// user needs no read access to the admin's files.
 	if len(args) == 0 || args[0] != "-" {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
 	if *state == "" || fs.NArg() != 0 {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	data, err := io.ReadAll(io.LimitReader(in, signed.MaxSize+1))
 	if err != nil {
@@ -308,7 +308,7 @@ func pruneCommit(args []string, in io.Reader, out, errw io.Writer) error {
 
 func gatewayCheckpoint(args []string, in io.Reader, out, errw io.Writer) error {
 	if len(args) < 2 || args[0] != "sign" {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	draftPath := args[1]
 	fs := flag.NewFlagSet("gateway checkpoint sign", flag.ContinueOnError)
@@ -322,7 +322,7 @@ func gatewayCheckpoint(args []string, in io.Reader, out, errw io.Writer) error {
 		return err
 	}
 	if *keyPath == "" || *auditPub == "" || *outPath == "" || fs.NArg() != 0 {
-		return usageErr(errw)
+		return logUsageErr(errw)
 	}
 	cfg, err := readGatewayConfig(*config)
 	if err != nil {

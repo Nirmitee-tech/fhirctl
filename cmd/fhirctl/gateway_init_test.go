@@ -72,7 +72,7 @@ func TestGatewayCommandErrors(t *testing.T) {
 		want string
 	}{
 		{"", []string{"gateway"}, 2, "Usage"},
-		{"", []string{"gateway", "bind"}, 2, "not built yet"},
+		{"", []string{"gateway", "doctor"}, 2, "not built yet"},
 		{"", []string{"gateway", "init"}, 2, "Usage"},
 		{"", []string{"gateway", "init", "--nope"}, 1, "flag provided but not defined"},
 		{"short\n", []string{"gateway", "init", "--deployment", "x", "--dir", filepath.Join(dir, "a"), "--passphrase-fd", "0"}, 1, "at least 12"},

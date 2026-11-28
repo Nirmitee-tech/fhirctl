@@ -71,6 +71,9 @@ Commands:
   fhirctl gateway report ...         Access report for a patient, session or refusals (preview).
   fhirctl gateway prune prepare|commit, gateway checkpoint sign, gateway export
                                      Remove old log records under an admin-signed checkpoint.
+  fhirctl gateway attest|bind|revoke|reload|inboxd
+                                     Sign the no-PHI attestation, bindings and revokes,
+                                     and run the inbox service (preview, no PHI).
   fhirctl policy check FILE          Explain an agent policy and refuse leaky rules.
   fhirctl policy sign FILE --config gateway.json --key admin.key
                                      Sign an agent policy with the admin key.
@@ -135,6 +138,13 @@ func run(args []string, in io.Reader, out, errw io.Writer) int {
 	}
 	if errors.Is(err, errFound) {
 		return 1
+	}
+	var ec interface{ ExitCode() int }
+	if errors.As(err, &ec) {
+		if err.Error() != "" {
+			fmt.Fprintln(errw, "Error:", err)
+		}
+		return ec.ExitCode()
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 2
