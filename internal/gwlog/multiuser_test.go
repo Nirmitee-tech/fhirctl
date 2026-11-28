@@ -38,8 +38,10 @@ func TestMultiuserAgentCannotWriteLog(t *testing.T) {
 		os.Chmod(d, 0o755)
 	}
 	os.Chmod(sock, 0o777)
+	// Keep the connection open for a second after the request, so nc reads
+	// the server's refusal before it exits.
 	out, _ = exec.Command("sudo", "-n", "-u", agent, "/bin/sh", "-c",
-		`printf '{"op":"append","record":{"Tool":"t","Decision":"allowed"}}\n' | nc -U `+sock).CombinedOutput()
+		`{ printf '{"op":"append","record":{"Tool":"t","Decision":"allowed"}}\n'; sleep 1; } | nc -U `+sock).CombinedOutput()
 	if !strings.Contains(string(out), "may not write the gateway log") {
 		t.Fatalf("peer check: %s", out)
 	}

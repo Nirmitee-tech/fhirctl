@@ -152,9 +152,16 @@ func TestHAPI(t *testing.T) {
 		}
 		t.Logf("killed with %d of %d lines recorded in the checkpoint", doneAtKill, kill.Total())
 
-		out := mustRun(t, "import", "--to", serverB, kill.Dir)
+		ob, _ := exec.Command(bin, "import", "--to", serverB, kill.Dir).CombinedOutput()
+		out := string(ob)
 		w := importCounts(t, out)
 		if w.rejected != 0 || w.bad != 0 || w.skipped < int(doneAtKill) || w.written+w.skipped != kill.Total() {
+			// Show the server's reasons so a failure can be diagnosed from the CI log.
+			errs, _ := filepath.Glob(filepath.Join(kill.Dir, "*.errors.ndjson"))
+			for _, e := range errs {
+				b, _ := os.ReadFile(e)
+				t.Logf("%s:\n%s", filepath.Base(e), b)
+			}
 			t.Fatalf("resume after %d done:\n%s", doneAtKill, out)
 		}
 		t.Logf("resume: %s", strings.TrimSpace(out))
