@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  fhirctl inbox service for launchd (macOS preview, do not use with patient
+  data). Template: `fhirctl gateway install` fills @FHIRCTL@ and
+  @GATEWAY_USER@ and writes it to /Library/LaunchDaemons.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.nirmitee-tech.fhirctl.inboxd</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>@FHIRCTL@</string>
+		<string>gateway</string>
+		<string>inboxd</string>
+	</array>
+	<key>UserName</key>
+	<string>@GATEWAY_USER@</string>
+	<key>WorkingDirectory</key>
+	<string>/</string>
+	<key>Umask</key>
+	<integer>63</integer>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>Core</key>
+		<integer>0</integer>
+	</dict>
+	<key>HardResourceLimits</key>
+	<dict>
+		<key>Core</key>
+		<integer>0</integer>
+	</dict>
+</dict>
+</plist>

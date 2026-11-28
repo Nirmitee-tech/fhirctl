@@ -1,0 +1,32 @@
+# fhirctl gateway socket service (preview, do not use with patient data).
+# Template: `fhirctl gateway install` fills @FHIRCTL@ (absolute path of the
+# root-owned binary) and @GATEWAY_USER@, writes this file, and records its
+# hash in the host-check record. A unit changed after install stops startup.
+# The command that serves MCP on the socket is wired when the gateway core
+# lands; until then this unit is a template only.
+[Unit]
+Description=fhirctl agent gateway (socket launcher, preview)
+After=network-online.target fhirctl-inboxd.service
+Wants=fhirctl-inboxd.service
+
+[Service]
+Type=simple
+User=@GATEWAY_USER@
+Group=@GATEWAY_USER@
+ExecStart=@FHIRCTL@ gateway --socket
+WorkingDirectory=/
+UMask=0077
+RuntimeDirectory=fhirctl
+RuntimeDirectoryMode=0755
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+Restart=always
+RestartSec=1
+# Exit 78 means a start-up check failed; do not restart in a loop.
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target

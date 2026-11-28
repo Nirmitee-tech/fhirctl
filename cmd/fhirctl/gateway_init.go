@@ -32,10 +32,13 @@ const gatewayUsage = `Usage:
   fhirctl gateway serve --stdio --dev ...
       Serve the read-only agent tools over stdio. Preview, synthetic data
       only; only --dev runs in this release (see gateway serve --help).
+  fhirctl gateway bridge
+      Run by the MCP client as the agent user. Connects stdio to the gateway
+      socket. Takes no arguments. (Linux and macOS only.)
 
 The passphrase is read from the terminal, or from --passphrase-fd N
 (0 is standard input). Passphrases in the environment or on the command line
-are refused. The gateway itself is not built yet.
+are refused. The gateway is a preview: serve runs with --dev only, and must never be used with PHI.
 `
 
 func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
@@ -43,7 +46,12 @@ func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
 		fmt.Fprint(errw, gatewayUsage)
 		return flag.ErrHelp
 	}
+	if err := refuseGatewayOn(runtime.GOOS, args[0], errw); err != nil {
+		return err
+	}
 	switch args[0] {
+	case "bridge":
+		return gatewayBridge(args[1:], in, out, errw)
 	case "init":
 		return gatewayInit(args[1:], in, out, errw)
 	case "keygen":
@@ -76,6 +84,7 @@ func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
 		return gatewayDoctor(args[1:], out, errw)
 	default:
 		fmt.Fprintf(errw, "fhirctl gateway %s is not available: it is not a gateway command. The gateway is a preview: serve runs with --dev only.\n\n%s", args[0], gatewayUsage)
+		fmt.Fprintf(errw, "fhirctl gateway %s is not available: only init, keygen and bridge exist so far. The gateway itself is not built yet.\n\n%s", args[0], gatewayUsage)
 		return flag.ErrHelp
 	}
 }

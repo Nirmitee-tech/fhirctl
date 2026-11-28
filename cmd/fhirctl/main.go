@@ -79,6 +79,8 @@ Commands:
                                      record (preview; never use with PHI).
   fhirctl gateway doctor --config gateway.json --host host.json [--dev]
                                      Run the gateway's startup checks without starting it.
+  fhirctl gateway bridge             Connect an MCP client's stdio to the gateway socket
+                                     (preview; Linux and macOS only).
   fhirctl policy check FILE          Explain an agent policy and refuse leaky rules.
   fhirctl policy sign FILE --config gateway.json --key admin.key
                                      Sign an agent policy with the admin key.

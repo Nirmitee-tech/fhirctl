@@ -1,0 +1,24 @@
+# fhirctl inbox service (preview, do not use with patient data).
+# Template: `fhirctl gateway install` fills @FHIRCTL@ and @GATEWAY_USER@.
+# inboxd takes no arguments and reads the fixed config path (R-V56).
+[Unit]
+Description=fhirctl gateway inbox service (preview)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=@GATEWAY_USER@
+Group=@GATEWAY_USER@
+ExecStart=@FHIRCTL@ gateway inboxd
+WorkingDirectory=/
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+Restart=always
+RestartSec=1
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target
