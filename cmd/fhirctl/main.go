@@ -49,6 +49,9 @@ Commands:
                                      unless IN was protected first.
   fhirctl seed --out DIR [--patients N] [--seed S] [--notes] [--to URL]
                                      Make synthetic test data. Not clinically realistic.
+  fhirctl patch-check --resource FILE --patch FILE [--allow Patient.telecom,...]
+                                     Show which element paths a FHIRPath Patch changes.
+                                     Refuses functions and paths not in --allow.
   fhirctl verify-summary DIR PUB     Check a signed run-summary.json and the files it lists.
   fhirctl version                    Show the version, commit and build date.
   fhirctl mask < in.ndjson > out     Remove direct identifiers from each resource.
@@ -117,6 +120,8 @@ func run(args []string, in io.Reader, out, errw io.Writer) int {
 		err = cmdGateway(args[1:], in, out, errw)
 	case "policy":
 		err = cmdPolicy(args[1:], in, out, errw)
+	case "patch-check":
+		err = cmdPatchCheck(args[1:], out)
 	default:
 		fmt.Fprintf(errw, "Unknown command %q.\n\n%s", args[0], usage)
 		return 2
