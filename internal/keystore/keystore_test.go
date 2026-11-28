@@ -266,7 +266,7 @@ func TestExecRunner(t *testing.T) {
 		t.Fatal("missing tool ran")
 	}
 	// The child has no controlling terminal, so tools cannot prompt on it.
-	r, _ = ExecRunner{}.Run("sh", []string{"-c", "exec 3</dev/tty && echo has-tty || echo no-tty"}, nil)
+	r, _ = ExecRunner{}.Run("sh", []string{"-c", "(exec 3</dev/tty) 2>/dev/null && echo has-tty || echo no-tty"}, nil)
 	if !strings.Contains(string(r.Stdout), "no-tty") {
 		t.Fatalf("child has a terminal: %q %q", r.Stdout, r.Stderr)
 	}

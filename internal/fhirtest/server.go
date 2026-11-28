@@ -17,11 +17,10 @@ import (
 // Server is a fake FHIR server. Create it with New and close it with Close.
 type Server struct {
 	*httptest.Server
-	mu    sync.Mutex
-	store map[string]map[string]json.RawMessage // type -> id -> resource
-	// Fail returns a status to send instead of handling the request, or 0.
-	// It is called for each request and may hold its own counters.
-	Fail func(r *http.Request) (status int, retryAfter string)
+	mu     sync.Mutex
+	store  map[string]map[string]json.RawMessage // type -> id -> resource
+	failMu sync.RWMutex
+	fail   func(r *http.Request) (status int, retryAfter string)
 	// Token, when set, is the only bearer token accepted.
 	Token    atomic.Value
 	Puts     atomic.Int64
@@ -34,6 +33,15 @@ func New() *Server {
 	s := &Server{store: map[string]map[string]json.RawMessage{}, PageSize: 2}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	return s
+}
+
+// SetFail sets a function that returns a status to send instead of handling
+// the request, or 0. It runs for each request and may keep its own counters.
+// It is safe to call while requests are in flight.
+func (s *Server) SetFail(f func(r *http.Request) (status int, retryAfter string)) {
+	s.failMu.Lock()
+	s.fail = f
+	s.failMu.Unlock()
 }
 
 // Seed stores resources directly.
@@ -69,8 +77,11 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		outcome(w, 401, "token invalid")
 		return
 	}
-	if s.Fail != nil {
-		if code, ra := s.Fail(r); code != 0 {
+	s.failMu.RLock()
+	fail := s.fail
+	s.failMu.RUnlock()
+	if fail != nil {
+		if code, ra := fail(r); code != 0 {
 			if ra != "" {
 				w.Header().Set("Retry-After", ra)
 			}

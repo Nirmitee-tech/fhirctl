@@ -25,14 +25,14 @@ func TestBinaryAWSLoginSignsRequests(t *testing.T) {
 	defer s.Close()
 	s.Seed(`{"resourceType":"Patient","id":"a"}`)
 	var signed atomic.Bool
-	s.Fail = func(r *http.Request) (int, string) {
+	s.SetFail(func(r *http.Request) (int, string) {
 		a := r.Header.Get("Authorization")
 		if strings.HasPrefix(a, "AWS4-HMAC-SHA256 Credential=AKIDTEST/") && strings.Contains(a, "/us-east-1/healthlake/aws4_request") {
 			signed.Store(true)
 			return 0, ""
 		}
 		return 403, ""
-	}
+	})
 	out, code := runBin(t, []string{"FHIRCTL_FROM_AUTH=aws", "AWS_ACCESS_KEY_ID=AKIDTEST", "AWS_SECRET_ACCESS_KEY=secret", "AWS_REGION=us-east-1",
 		"AWS_SHARED_CREDENTIALS_FILE=/nonexistent", "AWS_SESSION_TOKEN="},
 		"export", "--from", s.URL, "--types", "Patient", "--out", t.TempDir())

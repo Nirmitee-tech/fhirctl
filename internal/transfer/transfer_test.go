@@ -123,12 +123,12 @@ func TestImportRejectedRecordsGoToErrorsFile(t *testing.T) {
 	t.Parallel()
 	s := fhirtest.New()
 	defer s.Close()
-	s.Fail = func(r *http.Request) (int, string) {
+	s.SetFail(func(r *http.Request) (int, string) {
 		if strings.HasSuffix(r.URL.Path, "/o3") {
 			return 422, ""
 		}
 		return 0, ""
-	}
+	})
 	dir := t.TempDir()
 	content := `{"resourceType":"Observation","id":"o1"}` + "\n\n" + `not json` + "\n" +
 		`{"resourceType":"Observation","id":"o3"}` + "\n" + `{"resourceType":"Observation"}` + "\n"
@@ -152,7 +152,7 @@ func TestImportStopsOnServerOutage(t *testing.T) {
 	t.Parallel()
 	s := fhirtest.New()
 	defer s.Close()
-	s.Fail = func(*http.Request) (int, string) { return 503, "" }
+	s.SetFail(func(*http.Request) (int, string) { return 503, "" })
 	dir := t.TempDir()
 	writeNDJSON(t, dir, "Observation.ndjson", 10)
 	c := cl(s)
@@ -216,12 +216,12 @@ func TestImportLoadsReferencedTypesFirst(t *testing.T) {
 	defer s.Close()
 	var order []string
 	var mu sync.Mutex
-	s.Fail = func(r *http.Request) (int, string) {
+	s.SetFail(func(r *http.Request) (int, string) {
 		mu.Lock()
 		order = append(order, strings.Split(strings.Trim(r.URL.Path, "/"), "/")[0])
 		mu.Unlock()
 		return 0, ""
-	}
+	})
 	dir := t.TempDir()
 	for _, f := range []string{"Observation", "Encounter", "Patient", "Organization"} {
 		_ = os.WriteFile(filepath.Join(dir, f+".ndjson"), []byte(fmt.Sprintf(`{"resourceType":%q,"id":"1"}`+"\n", f)), 0o600)
@@ -240,12 +240,12 @@ func TestRetryRejected(t *testing.T) {
 	defer s.Close()
 	var refuse atomic.Bool
 	refuse.Store(true)
-	s.Fail = func(r *http.Request) (int, string) {
+	s.SetFail(func(r *http.Request) (int, string) {
 		if refuse.Load() && strings.HasSuffix(r.URL.Path, "/o2") {
 			return 400, ""
 		}
 		return 0, ""
-	}
+	})
 	dir := t.TempDir()
 	writeNDJSON(t, dir, "Observation.ndjson", 3)
 	ck := filepath.Join(dir, "ck.json")
@@ -299,17 +299,17 @@ func TestCopyRejectionsAndOutage(t *testing.T) {
 	defer a.Close()
 	defer b.Close()
 	a.Seed(`{"resourceType":"Patient","id":"ok"}`, `{"resourceType":"Patient","id":"bad"}`)
-	b.Fail = func(r *http.Request) (int, string) {
+	b.SetFail(func(r *http.Request) (int, string) {
 		if strings.HasSuffix(r.URL.Path, "/bad") {
 			return 422, ""
 		}
 		return 0, ""
-	}
+	})
 	_, res, err := Copy(context.Background(), cl(a), cl(b), []string{"Patient"}, ImportOptions{})
 	if err != nil || res.Written != 1 || res.Failed != 1 || len(res.Rejections) != 1 {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
-	b.Fail = func(*http.Request) (int, string) { return 503, "" }
+	b.SetFail(func(*http.Request) (int, string) { return 503, "" })
 	c := cl(b)
 	c.MaxRetries = 0
 	if _, _, err := Copy(context.Background(), cl(a), c, []string{"Patient"}, ImportOptions{}); err == nil {

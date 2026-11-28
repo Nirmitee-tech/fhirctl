@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -40,6 +41,9 @@ var bin string
 func TestMain(m *testing.M) {
 	dir, _ := os.MkdirTemp("", "fhirctl-bin")
 	bin = filepath.Join(dir, "fhirctl")
+	if runtime.GOOS == "windows" {
+		bin += ".exe" // Windows runs only files with an executable extension
+	}
 	// When FHIRCTL_COVERDIR is set, build an instrumented binary so the process
 	// tests count toward coverage (see `make cover`).
 	args := []string{"build", "-o", bin}

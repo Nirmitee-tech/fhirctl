@@ -51,12 +51,12 @@ func TestRetryOn429WithRetryAfter(t *testing.T) {
 	defer s.Close()
 	seedPatients(s, 1)
 	var calls atomic.Int64
-	s.Fail = func(*http.Request) (int, string) {
+	s.SetFail(func(*http.Request) (int, string) {
 		if calls.Add(1) == 1 {
 			return 429, "7"
 		}
 		return 0, ""
-	}
+	})
 	c := client(s, nil)
 	var waited time.Duration
 	c.Sleep = func(d time.Duration) { waited += d }
@@ -73,12 +73,12 @@ func TestRetryOn503ThenSuccess(t *testing.T) {
 	s := fhirtest.New()
 	defer s.Close()
 	var calls atomic.Int64
-	s.Fail = func(*http.Request) (int, string) {
+	s.SetFail(func(*http.Request) (int, string) {
 		if calls.Add(1) <= 2 {
 			return 503, ""
 		}
 		return 0, ""
-	}
+	})
 	if err := client(s, nil).Put(context.Background(), []byte(`{"resourceType":"Patient","id":"a"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestGivesUpAfterMaxRetries(t *testing.T) {
 	t.Parallel()
 	s := fhirtest.New()
 	defer s.Close()
-	s.Fail = func(*http.Request) (int, string) { return 503, "" }
+	s.SetFail(func(*http.Request) (int, string) { return 503, "" })
 	c := client(s, nil)
 	c.MaxRetries = 2
 	var se *StatusError
@@ -249,7 +249,7 @@ func TestSignerRunsOnEveryAttempt(t *testing.T) {
 	s := fhirtest.New()
 	defer s.Close()
 	var calls atomic.Int64
-	s.Fail = func(r *http.Request) (int, string) {
+	s.SetFail(func(r *http.Request) (int, string) {
 		if r.Header.Get("X-Signed") == "" {
 			return 400, ""
 		}
@@ -257,7 +257,7 @@ func TestSignerRunsOnEveryAttempt(t *testing.T) {
 			return 503, ""
 		}
 		return 0, ""
-	}
+	})
 	c := client(s, nil)
 	hs := &headerSigner{}
 	c.Signer = hs
