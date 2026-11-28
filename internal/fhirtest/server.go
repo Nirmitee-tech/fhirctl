@@ -182,7 +182,9 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, t string) {
 	if end < len(ids) {
 		q := r.URL.Query()
 		q.Set("_offset", strconv.Itoa(end))
-		b.Link = append(b.Link, link{"next", fmt.Sprintf("%s/%s?%s", s.URL, t, q.Encode())})
+		// Build the link from the request, not s.URL: s.Server is assigned after the
+		// listener starts, so reading it here would race with New.
+		b.Link = append(b.Link, link{"next", fmt.Sprintf("http://%s/%s?%s", r.Host, t, q.Encode())})
 	}
 	w.Header().Set("Content-Type", "application/fhir+json")
 	json.NewEncoder(w).Encode(b)
