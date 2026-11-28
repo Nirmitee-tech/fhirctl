@@ -1,0 +1,3 @@
+{"resourceType":"MedicationRequest","id":"m1","status":"active","intent":"order","subject":{"reference":"Patient/p1"},"medicationCodeableConcept":{"coding":[{"system":"http://snomed.info/sct","code":"1","display":"Snomed name"},{"system":"http://www.nlm.nih.gov/research/umls/rxnorm","code":"860975","display":"metformin 500 MG Oral Tablet"}]},"authoredOn":"2026-01-02"}
+{"resourceType":"MedicationRequest","id":"m2","status":"stopped","intent":"plan","medicationCodeableConcept":{"text":"Aspirin, low dose"}}
+{"resourceType":"MedicationRequest","id":"m3","medicationReference":{"reference":"Medication/x","display":"From reference"}}

@@ -31,6 +31,9 @@ const (
 	FileName       = "run-summary.json"
 	ImportFileName = "import-summary.json"
 	CheckpointName = ".fhirctl-checkpoint.json"
+	// ExportStateName is the incremental-export state (see transfer.StateFile).
+	// It changes on every run, so it is bookkeeping, not output.
+	ExportStateName = ".fhirctl-export-state.json"
 )
 
 // File is one output file with its size and SHA-256.
@@ -74,9 +77,10 @@ func CleanURL(s string) string {
 }
 
 // excluded reports whether a file in the folder is outside the summary: the
-// summaries themselves, the import checkpoint and the per-run error files.
+// summaries themselves, the import checkpoint, the export state and the
+// per-run error files.
 func excluded(name string) bool {
-	return name == FileName || name == ImportFileName || name == CheckpointName || strings.HasSuffix(name, ".errors.ndjson")
+	return name == FileName || name == ImportFileName || name == CheckpointName || name == ExportStateName || strings.HasSuffix(name, ".errors.ndjson")
 }
 
 // HashDir lists every regular file directly in dir, except the excluded ones,

@@ -1,0 +1,4 @@
+id,status,intent,patient,rxnorm,display,authoredOn
+m1,active,order,Patient/p1,860975,metformin 500 MG Oral Tablet,2026-01-02
+m2,stopped,plan,,,"Aspirin, low dose",
+m3,,,,,From reference,

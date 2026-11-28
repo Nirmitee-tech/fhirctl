@@ -1,5 +1,7 @@
 // Package fhirtest is an in-memory FHIR server for fast, parallel tests.
 // It supports type search with paging, read, PUT, and injected failures.
+// PUT sets meta.lastUpdated to the server clock, and search honors
+// _lastUpdated=ge<time> against each stored resource's meta.lastUpdated.
 package fhirtest
 
 import (
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Server is a fake FHIR server. Create it with New and close it with Close.
@@ -114,6 +117,18 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			outcome(w, 400, "resourceType or id does not match the URL")
 			return
 		}
+		var m map[string]any
+		if json.Unmarshal(body, &m) != nil {
+			outcome(w, 400, "body is not a JSON object")
+			return
+		}
+		meta, _ := m["meta"].(map[string]any)
+		if meta == nil {
+			meta = map[string]any{}
+		}
+		meta["lastUpdated"] = time.Now().UTC().Format(time.RFC3339Nano)
+		m["meta"] = meta
+		body, _ = json.Marshal(m)
 		s.Puts.Add(1)
 		s.Seed(string(body))
 		w.WriteHeader(200)
@@ -124,9 +139,20 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request, t string) {
+	var since time.Time
+	if v := r.URL.Query().Get("_lastUpdated"); v != "" {
+		var err error
+		if since, err = parseGE(v); err != nil {
+			outcome(w, 400, err.Error())
+			return
+		}
+	}
 	s.mu.Lock()
 	ids := make([]string, 0, len(s.store[t]))
-	for id := range s.store[t] {
+	for id, res := range s.store[t] {
+		if !since.IsZero() && !updatedSince(res, since) {
+			continue
+		}
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
@@ -154,8 +180,40 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, t string) {
 	}
 	s.mu.Unlock()
 	if end < len(ids) {
-		b.Link = append(b.Link, link{"next", fmt.Sprintf("%s/%s?_offset=%d", s.URL, t, end)})
+		q := r.URL.Query()
+		q.Set("_offset", strconv.Itoa(end))
+		b.Link = append(b.Link, link{"next", fmt.Sprintf("%s/%s?%s", s.URL, t, q.Encode())})
 	}
 	w.Header().Set("Content-Type", "application/fhir+json")
 	json.NewEncoder(w).Encode(b)
+}
+
+// parseGE reads "ge<time>". Only the ge prefix is supported.
+func parseGE(v string) (time.Time, error) {
+	rest, ok := strings.CutPrefix(v, "ge")
+	if !ok {
+		return time.Time{}, fmt.Errorf("fhirtest supports only _lastUpdated=ge<time>, got %q", v)
+	}
+	if t, err := time.Parse(time.RFC3339Nano, rest); err == nil {
+		return t, nil
+	}
+	if t, err := time.Parse(time.DateOnly, rest); err == nil {
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("fhirtest cannot read the time in _lastUpdated=%q", v)
+}
+
+// updatedSince reports whether a resource's meta.lastUpdated is at or after t.
+// A resource without meta.lastUpdated never matches.
+func updatedSince(raw json.RawMessage, t time.Time) bool {
+	var h struct {
+		Meta struct {
+			LastUpdated string `json:"lastUpdated"`
+		} `json:"meta"`
+	}
+	if json.Unmarshal(raw, &h) != nil {
+		return false
+	}
+	lu, err := time.Parse(time.RFC3339Nano, h.Meta.LastUpdated)
+	return err == nil && !lu.Before(t)
 }

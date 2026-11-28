@@ -1,0 +1,4 @@
+id,patient,clinicalStatus,code_system,code,code_display,onset
+c1,Patient/p1,active,http://snomed.info/sct,44054006,Diabetes mellitus type 2,2020-05-01
+c2,Patient/p2,,,,"Pain, chronic",2019
+c3,,,,,,childhood

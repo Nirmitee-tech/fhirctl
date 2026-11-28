@@ -174,6 +174,7 @@ func cmdExport(args []string, out io.Writer) error {
 	dir := fs.String("out", "", "output folder")
 	alog := fs.String("audit-log", "", "new audit log file")
 	akey := fs.String("audit-key", "", "audit signing key file")
+	since := fs.String("since", "", "only records changed since an RFC 3339 time, a date, or 'last' (the time saved by the previous export to this folder)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -182,6 +183,11 @@ func cmdExport(args []string, out io.Writer) error {
 	}
 	if err := inTenant(tenant.DataDir, dir); err != nil {
 		return err
+	}
+	if *since != "" && *since != "last" {
+		if _, err := transfer.ParseSince(*since); err != nil {
+			return err
+		}
 	}
 	c, err := clientFor(*from, "FROM")
 	if err != nil {
@@ -195,7 +201,7 @@ func cmdExport(args []string, out io.Writer) error {
 	ctx, stop := signalContext()
 	defer stop()
 	start := time.Now()
-	counts, err := transfer.Export(ctx, c, types(*ts), *dir, log)
+	counts, err := exportSince(ctx, c, types(*ts), *dir, log, *since, out)
 	for _, t := range types(*ts) {
 		fmt.Fprintf(out, "%-22s %d\n", t, counts[t])
 	}

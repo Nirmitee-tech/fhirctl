@@ -1,0 +1,10 @@
+id,status,patient,encounter,effective,code_system,code,code_display,value,unit,components
+o1,final,Patient/p1,Encounter/e1,2026-01-02T10:00:00Z,http://loinc.org,8867-4,Heart rate,72.50,/min,
+o2,final,Patient/p1,,2026-01-03,http://loinc.org,85354-9,Blood pressure,,,8480-6=120 mm[Hg]; Diastolic=80 mmHg
+o3,amended,,,,,,"Note, with comma","says ""hi""
+next line",,
+o4,,,,2026-01-04T00:00:00Z,,,,POS,,
+o5,,,,,,,,true,,
+o6,,,,,,,,3,,
+o7,,,,,,,,2026-02-01,,
+o8,,,,,,,,Positive,,

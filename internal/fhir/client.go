@@ -141,6 +141,12 @@ func (e *StatusError) Error() string {
 func retryable(code int) bool { return code == 429 || code >= 500 }
 
 func (c *Client) do(ctx context.Context, method, u string, body []byte) ([]byte, error) {
+	b, _, err := c.doHeader(ctx, method, u, body)
+	return b, err
+}
+
+// doHeader is do that also returns the response headers of the final answer.
+func (c *Client) doHeader(ctx context.Context, method, u string, body []byte) ([]byte, http.Header, error) {
 	refreshed := false
 	for attempt := 0; ; attempt++ {
 		var rd io.Reader
@@ -149,7 +155,7 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte) ([]byte,
 		}
 		req, err := http.NewRequestWithContext(ctx, method, u, rd)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		req.Header.Set("Accept", "application/fhir+json")
 		if body != nil {
@@ -158,19 +164,19 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte) ([]byte,
 		if c.Auth != nil {
 			tok, err := c.Auth.Token(ctx, false)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 		if c.Signer != nil {
 			if err := c.Signer.Sign(req, body); err != nil {
-				return nil, fmt.Errorf("sign request: %w", err)
+				return nil, nil, fmt.Errorf("sign request: %w", err)
 			}
 		}
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			if ctx.Err() != nil || attempt >= c.MaxRetries {
-				return nil, err
+				return nil, nil, err
 			}
 			c.Sleep(backoff(attempt))
 			continue
@@ -182,16 +188,16 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte) ([]byte,
 		data, rerr := io.ReadAll(io.LimitReader(resp.Body, max+1))
 		if rerr == nil && int64(len(data)) > max {
 			resp.Body.Close()
-			return nil, fmt.Errorf("%s %s: response is larger than %d bytes. Use a smaller _count, or raise the limit", method, u, max)
+			return nil, nil, fmt.Errorf("%s %s: response is larger than %d bytes. Use a smaller _count, or raise the limit", method, u, max)
 		}
 		resp.Body.Close()
 		switch {
 		case resp.StatusCode < 300 && rerr == nil:
-			return data, nil
+			return data, resp.Header, nil
 		case resp.StatusCode == 401 && c.Auth != nil && !refreshed:
 			refreshed = true
 			if _, err := c.Auth.Token(ctx, true); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			continue
 		case (retryable(resp.StatusCode) || rerr != nil) && attempt < c.MaxRetries:
@@ -202,7 +208,7 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte) ([]byte,
 			c.Sleep(wait)
 			continue
 		}
-		return nil, &StatusError{Status: resp.StatusCode, Method: method, URL: u, Message: outcomeText(data)}
+		return nil, nil, &StatusError{Status: resp.StatusCode, Method: method, URL: u, Message: outcomeText(data)}
 	}
 }
 
@@ -243,6 +249,16 @@ func outcomeText(b []byte) string {
 
 // Search pages through a type search and calls fn for each resource.
 func (c *Client) Search(ctx context.Context, resourceType string, params url.Values, fn func(raw json.RawMessage) error) (int, error) {
+	n, _, err := c.SearchWithTime(ctx, resourceType, params, fn)
+	return n, err
+}
+
+// SearchWithTime is Search that also returns the server's clock when the first
+// page was answered: the Bundle's meta.lastUpdated, or else the HTTP Date header.
+// It is zero when the server sent neither. Incremental export uses it, because
+// the local clock can differ from the server's.
+func (c *Client) SearchWithTime(ctx context.Context, resourceType string, params url.Values, fn func(raw json.RawMessage) error) (int, time.Time, error) {
+	var serverTime time.Time
 	if params == nil {
 		params = url.Values{}
 	}
@@ -253,13 +269,16 @@ func (c *Client) Search(ctx context.Context, resourceType string, params url.Val
 	n := 0
 	for pages := 0; next != ""; pages++ {
 		if pages > 1_000_000 {
-			return n, errors.New("search paging did not end")
+			return n, serverTime, errors.New("search paging did not end")
 		}
-		b, err := c.do(ctx, http.MethodGet, next, nil)
+		b, hdr, err := c.doHeader(ctx, http.MethodGet, next, nil)
 		if err != nil {
-			return n, err
+			return n, serverTime, err
 		}
 		var bundle struct {
+			Meta struct {
+				LastUpdated string `json:"lastUpdated"`
+			} `json:"meta"`
 			Link []struct {
 				Relation string `json:"relation"`
 				URL      string `json:"url"`
@@ -272,14 +291,17 @@ func (c *Client) Search(ctx context.Context, resourceType string, params url.Val
 			} `json:"entry"`
 		}
 		if err := json.Unmarshal(b, &bundle); err != nil {
-			return n, fmt.Errorf("search %s: response is not a Bundle: %w", resourceType, err)
+			return n, serverTime, fmt.Errorf("search %s: response is not a Bundle: %w", resourceType, err)
+		}
+		if pages == 0 {
+			serverTime = pageTime(bundle.Meta.LastUpdated, hdr)
 		}
 		for _, e := range bundle.Entry {
 			if e.Search.Mode == "include" || len(e.Resource) == 0 {
 				continue
 			}
 			if err := fn(e.Resource); err != nil {
-				return n, err
+				return n, serverTime, err
 			}
 			n++
 		}
@@ -292,10 +314,21 @@ func (c *Client) Search(ctx context.Context, resourceType string, params url.Val
 		// The login header goes with every page request, so a next link must stay
 		// on the server the user named. A server that points elsewhere is refused.
 		if next != "" && !sameOrigin(c.Base, next) {
-			return n, fmt.Errorf("search %s: the server's next-page link %q points to a different host than %s. Refusing to send credentials there", resourceType, redactQuery(next), c.Base)
+			return n, time.Time{}, fmt.Errorf("search %s: the server's next-page link %q points to a different host than %s. Refusing to send credentials there", resourceType, redactQuery(next), c.Base)
 		}
 	}
-	return n, nil
+	return n, serverTime, nil
+}
+
+// pageTime prefers the Bundle's meta.lastUpdated and falls back to the Date header.
+func pageTime(lastUpdated string, hdr http.Header) time.Time {
+	if t, err := time.Parse(time.RFC3339Nano, lastUpdated); err == nil {
+		return t.UTC()
+	}
+	if t, err := http.ParseTime(hdr.Get("Date")); err == nil {
+		return t.UTC()
+	}
+	return time.Time{}
 }
 
 // Read gets one resource.

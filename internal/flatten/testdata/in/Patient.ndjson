@@ -1,0 +1,6 @@
+{"resourceType":"Patient","id":"p1","gender":"female","birthDate":"1980-02-03","name":[{"use":"nickname","family":"Nick","given":["N"]},{"use":"official","family":"Rivera","given":["Ana","Maria"]}],"address":[{"postalCode":"02139"}]}
+{"resourceType":"Patient","id":"p2","name":[{"family":"O'Brien, \"Jr\"","given":["Line1\nLine2"]}]}
+{"resourceType":"Patient","id":"p3"}
+
+{"resourceType":"Organization","id":"org1","name":"Clinic"}
+not json at all

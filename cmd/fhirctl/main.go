@@ -35,6 +35,7 @@ const usage = `fhirctl: move, check and safely share FHIR data.
 Commands:
   fhirctl export --from URL --types Patient,Observation --out DIR
                                      Save resources from a server to NDJSON files.
+                                     Add --since TIME|DATE|last for changed records only.
   fhirctl import --to URL DIR        Load NDJSON files into a server. Re-run to resume.
   fhirctl copy --from URL --to URL --types T1,T2
                                      Copy resources from one server to another.
@@ -43,6 +44,9 @@ Commands:
   fhirctl protect IN OUT [--allow-labels PSY,HIV] [--dates replace|shift --shift-days N]
                                      Withhold labeled records and remove identifiers
                                      from free text. Not HIPAA Safe Harbor.
+  fhirctl flatten IN OUT --format csv
+                                     One CSV per type with fixed columns. Holds PHI
+                                     unless IN was protected first.
   fhirctl seed --out DIR [--patients N] [--seed S] [--notes] [--to URL]
                                      Make synthetic test data. Not clinically realistic.
   fhirctl verify-summary DIR PUB     Check a signed run-summary.json and the files it lists.
@@ -100,6 +104,8 @@ func run(args []string, in io.Reader, out, errw io.Writer) int {
 		err = cmdSeed(args[1:], out)
 	case "verify-summary":
 		err = cmdVerifySummary(args[1:], out)
+	case "flatten":
+		err = cmdFlatten(args[1:], out)
 	default:
 		fmt.Fprintf(errw, "Unknown command %q.\n\n%s", args[0], usage)
 		return 2

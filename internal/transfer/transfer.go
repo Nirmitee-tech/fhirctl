@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,6 +28,24 @@ type Progress func(file string, done int64)
 
 // Export writes one NDJSON file per type into dir and returns counts per type.
 func Export(ctx context.Context, c *fhir.Client, types []string, dir string, log *audit.Writer) (map[string]int, error) {
+	return ExportWith(ctx, c, types, dir, ExportOptions{Audit: log})
+}
+
+// ExportOptions controls ExportWith.
+type ExportOptions struct {
+	Audit *audit.Writer
+	// Params, when set, gives extra search parameters for a type, for example
+	// _lastUpdated for an incremental export. It may return nil.
+	Params func(resourceType string) url.Values
+	// TypeDone, when set, runs after a type was fully written and its file
+	// closed without error. serverTime is the server's clock at the first page
+	// (zero when the server sent none). An error stops the export.
+	TypeDone func(resourceType string, count int, serverTime time.Time) error
+}
+
+// ExportWith is Export with options.
+func ExportWith(ctx context.Context, c *fhir.Client, types []string, dir string, opt ExportOptions) (map[string]int, error) {
+	log := opt.Audit
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -39,7 +58,11 @@ func Export(ctx context.Context, c *fhir.Client, types []string, dir string, log
 		}
 		w := bufio.NewWriterSize(f, 1<<20)
 		var line bytes.Buffer
-		n, err := c.Search(ctx, t, nil, func(raw json.RawMessage) error {
+		var params url.Values
+		if opt.Params != nil {
+			params = opt.Params(t)
+		}
+		n, serverTime, err := c.SearchWithTime(ctx, t, params, func(raw json.RawMessage) error {
 			// Servers may pretty-print. NDJSON needs one resource per line.
 			line.Reset()
 			if err := json.Compact(&line, raw); err != nil {
@@ -61,6 +84,11 @@ func Export(ctx context.Context, c *fhir.Client, types []string, dir string, log
 		}
 		if log != nil {
 			if _, err := log.Append("cli", "export", map[string]string{"type": t, "count": fmt.Sprint(n), "server": c.Base}); err != nil {
+				return counts, err
+			}
+		}
+		if opt.TypeDone != nil {
+			if err := opt.TypeDone(t, n, serverTime); err != nil {
 				return counts, err
 			}
 		}

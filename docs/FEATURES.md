@@ -14,14 +14,15 @@ Do not use fhirctl on real patient data before release 1.0. Release 1.0 comes af
 6. [Diff](#diff)
 7. [Validate](#validate)
 8. [Protect](#protect)
-9. [Mask](#mask)
-10. [Seed](#seed)
-11. [Audit log](#audit-log)
-12. [Audit keys in the OS keystore](#audit-keys-in-the-os-keystore)
-13. [Tenants](#tenants)
-14. [Run summary](#run-summary)
-15. [Exit codes](#exit-codes)
-16. [Limits you must know](#limits-you-must-know)
+9. [Flatten](#flatten)
+10. [Mask](#mask)
+11. [Seed](#seed)
+12. [Audit log](#audit-log)
+13. [Audit keys in the OS keystore](#audit-keys-in-the-os-keystore)
+14. [Tenants](#tenants)
+15. [Run summary](#run-summary)
+16. [Exit codes](#exit-codes)
+17. [Limits you must know](#limits-you-must-know)
 
 ## Install
 
@@ -87,6 +88,24 @@ Exported to ./data in 412ms.
 - Each resource is written as one compact line, even when the server sends indented JSON.
 - The export uses a type search with `_count=200`. It does not use the bulk `$export` operation yet. Bulk export comes in M4.
 - The export leaves out search results that are only included (`search.mode = include`).
+
+### Incremental export
+
+Add `--since` to save only the records that changed after a time.
+
+```
+fhirctl export --from https://src/fhir --types Patient,Observation --out ./data --since 2026-11-01T08:00:00Z
+fhirctl export --from https://src/fhir --types Patient,Observation --out ./data --since last
+```
+
+- `--since` takes an RFC 3339 time with a zone, a date such as `2026-11-01`, or `last`. The command adds `_lastUpdated=ge<time>` to each search.
+- Every export writes `.fhirctl-export-state.json` in the `--out` folder. It holds, for each server and type, the server's time when that type's export started, minus 5 minutes. `--since last` starts from there.
+- The time comes from the server (the Bundle's `meta.lastUpdated`, or the `Date` header), never from the local clock alone.
+- A type is recorded only after its file was fully written.
+- The 5-minute overlap means a few records can arrive twice. That is harmless, because import writes by id.
+- Each run's files hold only that run's records. Deleted records are not reported.
+
+Details: [features/incremental.md](features/incremental.md).
 
 ## Import
 
@@ -177,6 +196,31 @@ fhirctl protect ./export ./shareable --allow-labels PSY
 3. **Report.** The command writes `protect-report.json` with counts only, and no patient data.
 
 Known misses: nicknames, misspellings and relatives that are not on the Patient resource, and a stop-word name that stands alone (for example "Hope said"). This is not HIPAA Safe Harbor de-identification. A person must review the output before it is shared.
+
+## Flatten
+
+The flatten command turns NDJSON files into one CSV file per type, with fixed columns, for spreadsheets and analytics tools.
+
+```
+fhirctl flatten ./data ./csv --format csv
+```
+
+**The CSV files hold patient data unless you ran `protect` on the input first.** Keep them as safe as the NDJSON.
+
+| File | Columns |
+|---|---|
+| Patient.csv | id, gender, birthDate, family, given, postalCode |
+| Observation.csv | id, status, patient, encounter, effective, code_system, code, code_display, value, unit, components |
+| Condition.csv | id, patient, clinicalStatus, code_system, code, code_display, onset |
+| Encounter.csv | id, status, class, patient, start, end |
+| MedicationRequest.csv | id, status, intent, patient, rxnorm, display, authoredOn |
+
+- The columns are stable. New ones may be added at the end only.
+- Other types are skipped and listed in the output. Missing fields give empty cells.
+- Commas, quotes and line breaks are quoted by the standard CSV rules.
+- One record is handled at a time, so memory stays flat.
+
+Details, including where each column comes from: [features/flatten.md](features/flatten.md).
 
 ## Mask
 

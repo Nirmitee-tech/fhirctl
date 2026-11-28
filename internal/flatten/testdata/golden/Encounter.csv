@@ -1,0 +1,5 @@
+id,status,class,patient,start,end
+e1,finished,AMB,Patient/p1,2026-01-02T09:00:00Z,2026-01-02T10:30:00Z
+e2,in-progress,IMP,Patient/p2,2026-01-05,
+e3,,,,,
+e4,,,,,
