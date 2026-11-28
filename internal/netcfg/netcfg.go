@@ -4,8 +4,10 @@
 package netcfg
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -37,6 +39,17 @@ type Config struct {
 	CAFile string
 	// CAReplace makes CAFile the only trusted pool instead of adding to the system pool.
 	CAReplace bool
+	// PinnedCA marks CAFile as a pin: it becomes the only trusted pool, is
+	// never merged with the system pool, and insecure mode is refused. When
+	// CASHA256 is set, the hex SHA-256 of the bytes read must equal it, so a
+	// file swapped after the config was signed is refused.
+	PinnedCA bool
+	CASHA256 string
+	// SPKIPins are hex SHA-256 values of the server leaf's public key. With
+	// pins, every handshake (resumed ones too) must present a leaf whose key
+	// matches one. With pins and no CAFile, Go's chain check is replaced by
+	// the pin check alone: key, host name and validity dates.
+	SPKIPins []string
 	// ClientCert and ClientKey are PEM files for mutual TLS. Set both or neither.
 	ClientCert, ClientKey string
 	// MinTLS is "1.2" (the default) or "1.3".
@@ -105,8 +118,24 @@ func or(d, def time.Duration) time.Duration {
 	return def
 }
 
+// TLSConfig builds the TLS settings NewTransport uses, for callers that dial
+// TLS themselves.
+func TLSConfig(cfg Config) (*tls.Config, error) {
+	getenv := cfg.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	return tlsConfig(cfg, getenv)
+}
+
 func tlsConfig(cfg Config, getenv func(string) string) (*tls.Config, error) {
 	tc := &tls.Config{}
+	if (cfg.PinnedCA || len(cfg.SPKIPins) > 0) && cfg.Insecure {
+		return nil, errors.New("a pinned server cannot use insecure mode; certificate checks stay on")
+	}
+	if cfg.PinnedCA && cfg.CAFile == "" {
+		return nil, errors.New("a pinned CA needs a CA bundle file")
+	}
 	switch cfg.MinTLS {
 	case "", "1.2":
 		tc.MinVersion = tls.VersionTLS12
@@ -134,8 +163,14 @@ func tlsConfig(cfg Config, getenv func(string) string) (*tls.Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read CA bundle: %w. Check the path and file permissions", err)
 		}
+		if cfg.CASHA256 != "" {
+			h := sha256.Sum256(pem)
+			if hex.EncodeToString(h[:]) != strings.ToLower(cfg.CASHA256) {
+				return nil, fmt.Errorf("CA bundle %s does not match the pinned SHA-256 in the config. Put back the pinned file, or sign a config with the new hash", cfg.CAFile)
+			}
+		}
 		pool := x509.NewCertPool()
-		if !cfg.CAReplace {
+		if !cfg.CAReplace && !cfg.PinnedCA {
 			if sys, err := x509.SystemCertPool(); err == nil {
 				pool = sys
 			}
@@ -158,7 +193,54 @@ func tlsConfig(cfg Config, getenv func(string) string) (*tls.Config, error) {
 		}
 		tc.Certificates = []tls.Certificate{pair}
 	}
+	if len(cfg.SPKIPins) > 0 {
+		if err := pinSPKI(tc, cfg.SPKIPins, cfg.CAFile == ""); err != nil {
+			return nil, err
+		}
+	}
 	return tc, nil
+}
+
+// pinSPKI adds the leaf key pin. VerifyConnection runs on every handshake,
+// resumed ones included, and the client keeps no session cache. When
+// replaceChain is set (pins and no CA file), Go's own chain check is turned
+// off here and the pin check does the whole job.
+func pinSPKI(tc *tls.Config, pins []string, replaceChain bool) error {
+	want := map[string]bool{}
+	for _, p := range pins {
+		b, err := hex.DecodeString(p)
+		if err != nil || len(b) != sha256.Size {
+			return fmt.Errorf("SPKI pin %q is not a hex SHA-256 value", p)
+		}
+		want[hex.EncodeToString(b)] = true
+	}
+	tc.ClientSessionCache = nil
+	tc.InsecureSkipVerify = replaceChain //nolint:gosec // replaced by the pin check below, never by the user-facing option
+	tc.VerifyConnection = func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) == 0 {
+			return errors.New("the server sent no certificate")
+		}
+		leaf := cs.PeerCertificates[0]
+		h := sha256.Sum256(leaf.RawSubjectPublicKeyInfo)
+		if !want[hex.EncodeToString(h[:])] {
+			return errors.New("the server certificate's key does not match the pinned SPKI")
+		}
+		if replaceChain {
+			if cs.ServerName == "" {
+				// Go sends no server name for an IP address, so the name
+				// cannot be checked here. Fail closed.
+				return errors.New("a server pinned by SPKI alone must be reached by host name, not IP address, so its name can be checked")
+			}
+			if err := leaf.VerifyHostname(cs.ServerName); err != nil {
+				return err
+			}
+			if now := time.Now(); now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+				return errors.New("the pinned server certificate is outside its validity dates")
+			}
+		}
+		return nil
+	}
+	return nil
 }
 
 // proxyFunc reads the environment through getenv instead of using

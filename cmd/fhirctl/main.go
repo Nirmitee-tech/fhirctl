@@ -74,6 +74,11 @@ Commands:
   fhirctl gateway attest|bind|revoke|reload|inboxd
                                      Sign the no-PHI attestation, bindings and revokes,
                                      and run the inbox service (preview, no PHI).
+  sudo fhirctl gateway install --config gateway.json --host host.json --key admin.key
+                                     Run the host checks as root and sign the host-check
+                                     record (preview; never use with PHI).
+  fhirctl gateway doctor --config gateway.json --host host.json [--dev]
+                                     Run the gateway's startup checks without starting it.
   fhirctl policy check FILE          Explain an agent policy and refuse leaky rules.
   fhirctl policy sign FILE --config gateway.json --key admin.key
                                      Sign an agent policy with the admin key.

@@ -70,6 +70,10 @@ func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
 		return gatewayReload(args[1:], in, out, errw)
 	case "inboxd":
 		return gatewayInboxd(args[1:], in, out, errw)
+	case "install":
+		return gatewayInstall(args[1:], in, out, errw)
+	case "doctor":
+		return gatewayDoctor(args[1:], out, errw)
 	default:
 		fmt.Fprintf(errw, "fhirctl gateway %s is not available: it is not a gateway command. The gateway is a preview: serve runs with --dev only.\n\n%s", args[0], gatewayUsage)
 		return flag.ErrHelp
