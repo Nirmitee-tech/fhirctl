@@ -1,0 +1,5 @@
+bin/
+cover.out
+*.key
+.cover/
+.DS_Store

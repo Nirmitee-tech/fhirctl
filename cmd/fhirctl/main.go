@@ -1,0 +1,153 @@
+// Command fhirctl is the CLI. Each command is a small function so tests can call run() directly.
+package main
+
+import (
+	"bufio"
+	"crypto/ed25519"
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/Nirmitee-tech/fhirctl/internal/audit"
+	"github.com/Nirmitee-tech/fhirctl/internal/mask"
+	"github.com/Nirmitee-tech/fhirctl/internal/ndjson"
+)
+
+var version = "0.0.0-dev"
+
+const usage = `fhirctl: move, check and safely share FHIR data.
+
+Commands:
+  fhirctl export --from URL --types Patient,Observation --out DIR
+                                     Save resources from a server to NDJSON files.
+  fhirctl import --to URL DIR        Load NDJSON files into a server. Re-run to resume.
+  fhirctl copy --from URL --to URL --types T1,T2
+                                     Copy resources from one server to another.
+  fhirctl diff DIR_A DIR_B           Show missing, extra and changed resources.
+  fhirctl validate DIR               Structural check of NDJSON files.
+  fhirctl protect IN OUT [--allow-labels PSY,HIV] [--dates replace|shift --shift-days N]
+                                     Withhold labeled records and remove identifiers
+                                     from free text. Not HIPAA Safe Harbor.
+  fhirctl version                    Show the version.
+  fhirctl mask < in.ndjson > out     Remove direct identifiers from each resource.
+  fhirctl audit keygen <name>        Make <name>.key and <name>.pub for signing audit logs.
+  fhirctl audit verify <log> <pub>   Check that an audit log has not been changed.
+
+Login: set FHIRCTL_FROM_TOKEN / FHIRCTL_TO_TOKEN for a bearer token, or
+FHIRCTL_FROM_CLIENT_ID, _CLIENT_SECRET, _TOKEN_URL and _SCOPE for OAuth client
+credentials. Set FHIRCTL_FROM_AUTH / FHIRCTL_TO_AUTH to one of: token, oauth,
+aws, gcp, gcp-metadata, azure, azure-mi. Secrets are read from the environment only.
+
+Network: FHIRCTL_PROXY, FHIRCTL_CA_FILE, FHIRCTL_CA_REPLACE=1, FHIRCTL_CLIENT_CERT,
+FHIRCTL_CLIENT_KEY, FHIRCTL_MIN_TLS (1.2 or 1.3), FHIRCTL_INSECURE=1 (test labs only).
+
+Exit codes: 0 success, 1 problems found or a run failed, 2 wrong usage.
+`
+
+func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
+
+func run(args []string, in io.Reader, out, errw io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(errw, usage)
+		return 2
+	}
+	var err error
+	switch args[0] {
+	case "version":
+		fmt.Fprintln(out, version)
+	case "mask":
+		err = cmdMask(in, out, errw)
+	case "audit":
+		err = cmdAudit(args[1:], out)
+	case "export":
+		err = cmdExport(args[1:], out)
+	case "import":
+		err = cmdImport(args[1:], out)
+	case "copy":
+		err = cmdCopy(args[1:], out)
+	case "diff":
+		err = cmdDiff(args[1:], out)
+	case "validate":
+		err = cmdValidate(args[1:], out)
+	case "protect":
+		err = cmdProtect(args[1:], out)
+	default:
+		fmt.Fprintf(errw, "Unknown command %q.\n\n%s", args[0], usage)
+		return 2
+	}
+	if errors.Is(err, errFound) {
+		return 1
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(errw, "Error:", err)
+		return 1
+	}
+	return 0
+}
+
+func cmdMask(in io.Reader, out, errw io.Writer) error {
+	w := bufio.NewWriterSize(out, 1<<20)
+	bad := 0
+	n, err := ndjson.Read(in, func(_ int, raw []byte) error {
+		m, err := mask.Resource(raw)
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(append(m, '\n'))
+		return err
+	}, func(e *ndjson.LineError) {
+		bad++
+		fmt.Fprintf(errw, "Skipped %v. Fix the line and run again.\n", e)
+	})
+	if ferr := w.Flush(); err == nil {
+		err = ferr
+	}
+	fmt.Fprintf(errw, "Masked %d resources, skipped %d bad lines.\n", n, bad)
+	return err
+}
+
+func cmdAudit(args []string, out io.Writer) error {
+	if len(args) == 2 && args[0] == "keygen" {
+		pub, priv, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(args[1]+".key", []byte(hex.EncodeToString(priv)), 0o600); err != nil {
+			return err
+		}
+		if err := os.WriteFile(args[1]+".pub", []byte(hex.EncodeToString(pub)), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Wrote %s.key (keep it secret) and %s.pub.\n", args[1], args[1])
+		return nil
+	}
+	if len(args) == 3 && args[0] == "verify" {
+		pubHex, err := os.ReadFile(args[2])
+		if err != nil {
+			return err
+		}
+		pub, err := hex.DecodeString(strings.TrimSpace(string(pubHex)))
+		if err != nil {
+			return errors.New("public key file is not hex. Use the .pub file from 'fhirctl audit keygen'")
+		}
+		f, err := os.Open(args[1])
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		n, last, err := audit.Verify(f, ed25519.PublicKey(pub))
+		if err != nil {
+			return fmt.Errorf("%w. %d records were valid before the problem", err, n)
+		}
+		fmt.Fprintf(out, "OK: %d records verified. Last hash %s. Keep this hash elsewhere to detect records deleted from the end.\n", n, last)
+		return nil
+	}
+	return errors.New("use 'fhirctl audit keygen <name>' or 'fhirctl audit verify <log> <pub>'")
+}
