@@ -33,7 +33,7 @@ jobs:
           sudo install -d -o fhgw-gw -g fhgw-gw -m 0711 "$S" "$S/inbox"
           sudo install -d -o fhgw-gw -g fhirctl-binders -m 3770 "$S/inbox/bindings"
           sudo install -d -o fhgw-gw -g fhirctl-revokers -m 3770 "$S/inbox/revoke"
-          ls -la "$S" "$S/inbox"
+          sudo ls -la "$S" "$S/inbox"   # root view: the runner user is correctly kept out
       - name: Build the multi-user test binaries where every user can read them
         run: |
           sudo install -d -m 0755 /tmp/mu
