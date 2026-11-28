@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Nirmitee-tech/fhirctl/internal/labels"
 	"github.com/Nirmitee-tech/fhirctl/internal/ndjson"
@@ -27,6 +28,7 @@ type protectReport struct {
 	DroppedFiles int            `json:"droppedAttachments"`
 	BadLines     int            `json:"badLines"`
 	Notice       string         `json:"notice"`
+	byType       map[string]int // released resources per type, for the run summary
 }
 
 func cmdProtect(args []string, out io.Writer) error {
@@ -34,6 +36,7 @@ func cmdProtect(args []string, out io.Writer) error {
 	allow := fs.String("allow-labels", "", "comma-separated sensitivity labels to release, for example PSY,HIV. Default: none")
 	dates := fs.String("dates", "replace", "dates in free text: replace (write [DATE]) or shift")
 	shift := fs.Int("shift-days", 0, "days to move dates by, with --dates shift")
+	akey := fs.String("audit-key", "", "audit signing key file; signs run-summary.json")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -42,6 +45,10 @@ func cmdProtect(args []string, out io.Writer) error {
 	}
 	in, outDir := fs.Arg(0), fs.Arg(1)
 	if err := inTenant(tenant.DataDir, &in, &outDir); err != nil {
+		return err
+	}
+	start := time.Now()
+	if err := checkSummaryKey(*akey); err != nil {
 		return err
 	}
 	if abs1, _ := filepath.Abs(in); abs1 == mustAbs(outDir) {
@@ -83,7 +90,7 @@ func cmdProtect(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rep := protectReport{Removed: map[string]int{},
+	rep := protectReport{Removed: map[string]int{}, byType: map[string]int{},
 		Notice: "Scrubbing removes known and pattern-matched identifiers. It is not HIPAA Safe Harbor de-identification. Review output before sharing."}
 	var sum labels.Summary
 	for _, p := range files {
@@ -106,7 +113,7 @@ func cmdProtect(args []string, out io.Writer) error {
 	fmt.Fprintf(out, "Checked %d resources. Released %d, withheld %d because of sensitivity labels.\n", rep.Resources, rep.Released, rep.Labels.Withheld)
 	fmt.Fprintf(out, "Removed %d identifiers from free text. Report: %s\n", total, filepath.Join(outDir, "protect-report.json"))
 	fmt.Fprintln(out, "This is not HIPAA Safe Harbor de-identification. Review the output before you share it.")
-	return nil
+	return writeRunSummary(out, runInfo{command: "protect", dir: outDir, file: runsummaryFile, keyPath: *akey, start: start, counts: rep.byType})
 }
 
 func mustAbs(p string) string { a, _ := filepath.Abs(p); return a }
@@ -141,6 +148,7 @@ func protectFile(src, dst string, pol *labels.Policy, sc *scrub.Scrubber, sum *l
 		}
 		rep.DroppedFiles += sr.DroppedAttachments
 		rep.Released++
+		rep.byType[strings.TrimSuffix(filepath.Base(dst), ".ndjson")]++
 		if _, err := w.Write(clean); err != nil {
 			return err
 		}

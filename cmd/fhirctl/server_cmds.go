@@ -180,7 +180,7 @@ func cmdExport(args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "Exported to %s in %s.\n", *dir, transfer.Elapsed(start))
-	return nil
+	return writeRunSummary(out, runInfo{command: "export", dir: *dir, file: runsummaryFile, from: *from, keyPath: *akey, start: start, counts: counts})
 }
 
 func importFlags(fs *flag.FlagSet) (*int, *string, *string, *string) {
@@ -230,6 +230,9 @@ func cmdImport(args []string, out io.Writer) error {
 	start := time.Now()
 	r, err := transfer.Import(ctx, c, dir, transfer.ImportOptions{Workers: *workers, Checkpoint: *ck, Audit: log, RetryRejected: *retry})
 	printImport(out, r, start)
+	if err == nil {
+		err = writeRunSummary(out, runInfo{command: "import", dir: dir, file: importSummaryFile, to: *to, keyPath: *akey, start: start, result: r})
+	}
 	if errors.Is(err, context.Canceled) {
 		return errors.New("stopped. Run the same command again to resume")
 	}

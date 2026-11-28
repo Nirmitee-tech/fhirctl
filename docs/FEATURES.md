@@ -19,8 +19,9 @@ Do not use fhirctl on real patient data before release 1.0. Release 1.0 comes af
 11. [Audit log](#audit-log)
 12. [Audit keys in the OS keystore](#audit-keys-in-the-os-keystore)
 13. [Tenants](#tenants)
-14. [Exit codes](#exit-codes)
-15. [Limits you must know](#limits-you-must-know)
+14. [Run summary](#run-summary)
+15. [Exit codes](#exit-codes)
+16. [Limits you must know](#limits-you-must-know)
 
 ## Install
 
@@ -254,6 +255,20 @@ fhirctl export --from https://src/fhir --types Patient --out run1
 - The tenant is chosen with environment variables, not a flag, so every command gets it without each command needing a new flag. A wrapper script or CI job can set it once for a whole session, and a command added later cannot forget to accept it.
 - `diff` and `validate` only read, and do not use the tenant. `audit verify` also reads paths as given.
 - See [tenant isolation](features/tenants.md) for what the check catches and what it does not.
+
+## Run summary
+
+Export and protect write `run-summary.json` into their output folder. Import writes `import-summary.json` into its input folder. Copy writes none, because it writes nothing to disk.
+
+```
+fhirctl export --from https://src/fhir --types Patient --out ./export --audit-log export.log --audit-key team.key
+fhirctl verify-summary ./export team.pub
+```
+
+- The file holds the tool version, start and end times in UTC, the server URLs without user names, passwords or query strings, counts, and the size and SHA-256 of each file in the folder. It holds no patient data.
+- With `--audit-key`, the summary is signed with the audit key. Protect takes `--audit-key` for this.
+- `verify-summary` exits 0 when the signature is valid and every file matches. It exits 1 and names each file that changed, is missing, or is extra.
+- It does not prove that a server stored the data, that the data is correct, or when the run happened. See [features/run-summary.md](features/run-summary.md).
 
 ## Exit codes
 
