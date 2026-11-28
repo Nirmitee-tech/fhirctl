@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -104,6 +105,19 @@ func (s *Server) refuse(c net.Conn, uid int, reason string) {
 	b, _ := json.Marshal(wireReply{Error: reason})
 	c.SetWriteDeadline(time.Now().Add(CallTimeout))
 	c.Write(append(b, '\n'))
+	closeAfterReply(c)
+}
+
+// closeAfterReply ends the write side, then drains what the caller already
+// sent for a moment before closing. Closing with unread data makes Linux send
+// a reset, which can discard the reply before the caller reads it (seen in the
+// multi-user CI job). The drain is bounded, so a caller cannot hold it open.
+func closeAfterReply(c net.Conn) {
+	if cw, ok := c.(interface{ CloseWrite() error }); ok {
+		cw.CloseWrite()
+	}
+	c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+	io.Copy(io.Discard, io.LimitReader(c, 1<<16))
 	c.Close()
 }
 
