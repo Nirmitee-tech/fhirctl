@@ -15,11 +15,12 @@ Do not use fhirctl on real patient data before release 1.0. Release 1.0 comes af
 7. [Validate](#validate)
 8. [Protect](#protect)
 9. [Mask](#mask)
-10. [Audit log](#audit-log)
-11. [Audit keys in the OS keystore](#audit-keys-in-the-os-keystore)
-12. [Tenants](#tenants)
-13. [Exit codes](#exit-codes)
-14. [Limits you must know](#limits-you-must-know)
+10. [Seed](#seed)
+11. [Audit log](#audit-log)
+12. [Audit keys in the OS keystore](#audit-keys-in-the-os-keystore)
+13. [Tenants](#tenants)
+14. [Exit codes](#exit-codes)
+15. [Limits you must know](#limits-you-must-know)
 
 ## Install
 
@@ -187,6 +188,17 @@ fhirctl mask < data/Patient.ndjson > masked.ndjson
 The command replaces these fields with `***` at any depth: `name`, `telecom`, `address`, `birthDate`, `identifier`, `photo` and `contact`. It also replaces the narrative `text` of a resource. It keeps the `text` label inside a code, because that label holds a code name, not identity data.
 
 Masking is not de-identification. It does not catch a name typed into a free-text note, and it does not shift dates. Do not use masked output as de-identified data under HIPAA. Safe Harbor de-identification comes in M4.
+
+## Seed
+
+The seed command makes synthetic FHIR R4 test data. The data is synthetic and is not clinically realistic.
+
+```
+fhirctl seed --out ./synthetic --patients 100 --seed 1
+fhirctl seed --to http://localhost:8080/fhir --patients 20
+```
+
+It makes Patients with obviously fake names, phone numbers in the fictional 555-01xx range and `example.com` emails, plus Encounters, Observations (heart rate, blood pressure with components, and labs, coded in LOINC), Conditions (SNOMED CT), MedicationRequests (RxNorm) and AllergyIntolerances. References are valid. Some records carry the PSY sensitivity label. The same `--seed` gives byte-identical files. `--to` loads the data into a server through a temporary folder and then deletes it. `--notes` adds notes that contain each patient's own name and phone number, for testing protect. See [features/seed.md](features/seed.md).
 
 ## Audit log
 

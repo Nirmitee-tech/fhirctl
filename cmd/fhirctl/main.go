@@ -33,6 +33,8 @@ Commands:
   fhirctl protect IN OUT [--allow-labels PSY,HIV] [--dates replace|shift --shift-days N]
                                      Withhold labeled records and remove identifiers
                                      from free text. Not HIPAA Safe Harbor.
+  fhirctl seed --out DIR [--patients N] [--seed S] [--notes] [--to URL]
+                                     Make synthetic test data. Not clinically realistic.
   fhirctl version                    Show the version.
   fhirctl mask < in.ndjson > out     Remove direct identifiers from each resource.
   fhirctl audit keygen <name>        Make <name>.key and <name>.pub for signing audit logs.
@@ -83,6 +85,8 @@ func run(args []string, in io.Reader, out, errw io.Writer) int {
 		err = cmdValidate(args[1:], out)
 	case "protect":
 		err = cmdProtect(args[1:], out)
+	case "seed":
+		err = cmdSeed(args[1:], out)
 	default:
 		fmt.Fprintf(errw, "Unknown command %q.\n\n%s", args[0], usage)
 		return 2
