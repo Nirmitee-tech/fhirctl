@@ -24,7 +24,7 @@ Do not use fhirctl on real patient data before release 1.0. Release 1.0 comes af
 To build from source, you need Go 1.26 or later.
 
 ```
-git clone <repo-url> && cd fhirctl
+git clone https://github.com/Nirmitee-tech/fhirctl && cd fhirctl
 make build          # writes bin/fhirctl, a single file with no dependencies
 ```
 

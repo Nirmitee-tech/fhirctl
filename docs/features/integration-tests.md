@@ -1,6 +1,6 @@
 # Real-server tests
 
-These tests run fhirctl against two real HAPI FHIR R4 servers in Docker. They show that export, import, copy, resume, diff and validate work against a real server, and they found two problems that the fake test server could not show. Both problems are described below and are not fixed yet.
+These tests run fhirctl against two real HAPI FHIR R4 servers in Docker. They show that export, import, copy, resume, diff and validate work against a real server, and they found two problems that the fake test server could not show. Both problems are described below. Both are fixed, and the suite now runs HAPI on its default settings.
 
 ## How to run
 

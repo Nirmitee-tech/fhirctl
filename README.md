@@ -1,6 +1,6 @@
 # fhirctl
 
-fhirctl is a tool that moves, checks and safely shares FHIR health data. It runs on your laptop, your servers or your cloud. AI agents can use it only under rules that you set.
+fhirctl is a tool that moves, checks and safely shares FHIR health data. It runs on your laptop, your servers or your cloud. A gateway that lets AI agents use it only under rules that you set is planned (see the roadmap).
 
 Status: milestones M1 and M2 (move, check, clouds, network and trust basics). Do not use it on real patient data before release 1.0.
 

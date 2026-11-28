@@ -12,7 +12,7 @@
 
 | Measure | Result | Target |
 |---|---|---|
-| Full suite, without cache | 6.0 s wall clock, 10 packages | under 15 s |
+| Full suite, without cache | about 10 s wall clock, 19 packages | under 15 s |
 | Full suite with the race detector | all pass | all pass |
 | Import tests repeated 30 times with the race detector | all pass | no flaky failures |
 | Total coverage, including the binary tests (`make cover`) | 89.8% | 85% |
@@ -30,7 +30,7 @@
 
 `internal/fhirtest` is an in-memory FHIR server. Each test starts its own server, so tests never share state and can run in parallel. The server pages search results two at a time, so every test exercises paging. It can also inject any status code (429, 503, 401, 422) on chosen requests. It counts requests and writes, so a test can check exactly-once writing.
 
-Real-server tests (HAPI and Medplum in containers) come in M2, as a separate tagged suite.
+Real-server tests run HAPI FHIR in Docker as a separate tagged suite (`make test-integration`). See [features/integration-tests.md](features/integration-tests.md).
 
 ## What each security test catches
 
