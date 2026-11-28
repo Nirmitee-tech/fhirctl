@@ -56,3 +56,22 @@ make test
 make test-race
 make bench
 ```
+
+## Gateway checks with real, separate OS users (measured 28 Nov 2026)
+
+The `multiuser` CI job runs on GitHub's Ubuntu runner. It creates real agent, gateway and binder users. These 8 checks pass there:
+
+- The socket server identifies the real calling user from the operating system, and refuses its own user and unmapped users.
+- The sudo launcher identity check trusts only a verified sudo caller.
+- The gateway tools see the real OS caller.
+- An agent user in an admin group is caught.
+- Configs the agent can write, and secrets it can read, are caught.
+- A sudo rule the agent holds is reported when the socket launcher is used.
+- The agent cannot open the inbox. On Linux, one binder cannot hard-link another binder's file (blocked by the kernel's default protection).
+- The agent cannot write the gateway log, even with the socket opened to everyone. The log writer refuses it by user ID.
+
+What has not been tested yet:
+- RHEL, and macOS with separate users.
+- The gateway running under systemd or launchd.
+- Real desktop MCP clients.
+- A full session through the sudo launcher.
