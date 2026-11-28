@@ -1,7 +1,9 @@
 name: multiuser
 # Runs the tests that need real, separate OS users (build tag multiuser) on a
-# Linux runner. Non-blocking for now: the gateway parts are being merged one
-# at a time, and this job may fail until all of them are in.
+# Linux runner, for every gateway part that has them. Non-blocking for now
+# (continue-on-error): these tests have not passed on a real machine yet.
+# Each part runs in its own step so one failure does not hide the others,
+# and the job summary lists every test that ran, passed, failed or skipped.
 on: [push, pull_request]
 permissions: { contents: read }
 jobs:
@@ -12,18 +14,35 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: '1.26.x', check-latest: true }
-      - name: Create the gateway, agent and other users
+      - name: Create the gateway, agent, binder and other users, and the inbox groups
         run: |
-          for u in fhgw-gw fhgw-agent fhgw-other; do
+          for u in fhgw-gw fhgw-agent fhgw-other fhgw-binder fhgw-binder2; do
             sudo useradd --system --no-create-home --shell /usr/sbin/nologin "$u"
           done
-          id fhgw-gw fhgw-agent fhgw-other
-      - name: Build the test binaries where every user can read them
+          for g in fhirctl-binders fhirctl-revokers fhirctl-approvers wheel; do
+            sudo groupadd -f "$g"
+          done
+          for u in fhgw-gw fhgw-binder fhgw-binder2 "$USER"; do sudo usermod -aG fhirctl-binders "$u"; done
+          for u in fhgw-gw "$USER"; do sudo usermod -aG fhirctl-revokers "$u"; done
+          # The host-check tests call chown by its macOS path.
+          [ -e /usr/sbin/chown ] || sudo ln -s "$(command -v chown)" /usr/sbin/chown
+          id fhgw-gw fhgw-agent fhgw-other fhgw-binder fhgw-binder2
+      - name: Lay out the inbox state folder as the setup guide does
+        run: |
+          S=/var/lib/fhirctl-mu
+          sudo install -d -o fhgw-gw -g fhgw-gw -m 0711 "$S" "$S/inbox"
+          sudo install -d -o fhgw-gw -g fhirctl-binders -m 3770 "$S/inbox/bindings"
+          sudo install -d -o fhgw-gw -g fhirctl-revokers -m 3770 "$S/inbox/revoke"
+          ls -la "$S" "$S/inbox"
+      - name: Build the multi-user test binaries where every user can read them
         run: |
           sudo install -d -m 0755 /tmp/mu
           sudo chown "$USER" /tmp/mu
-          go test -c -tags multiuser -o /tmp/mu/launch.test ./internal/launch
-          chmod 0755 /tmp/mu/launch.test
+          for p in gwserve gwlog gwbind inboxd hostcheck launch; do
+            go test -c -tags multiuser -o "/tmp/mu/$p.test" "./internal/$p"
+            chmod 0755 "/tmp/mu/$p.test"
+          done
+          ls -l /tmp/mu
       - name: Sudo rules for the sudo launcher test
         run: |
           printf '%s\n' \
@@ -32,11 +51,48 @@ jobs:
             | sudo tee /etc/sudoers.d/fhirctl-mu >/dev/null
           sudo chmod 0440 /etc/sudoers.d/fhirctl-mu
           sudo visudo -cf /etc/sudoers.d/fhirctl-mu
-      - name: Run the multi-user tests
+      - name: launch (socket peer credentials, sudo identity)
+        continue-on-error: true
+        run: cd /tmp/mu && ./launch.test -test.v -test.count=1 -test.run 'Multiuser' 2>&1 | tee launch.out; exit "${PIPESTATUS[0]}"
+      - name: gwserve (the caller is the OS user)
+        continue-on-error: true
+        run: cd /tmp/mu && FHIRCTL_TEST_AGENT_USER=fhgw-agent ./gwserve.test -test.v -test.count=1 -test.run 'RealCaller' 2>&1 | tee gwserve.out; exit "${PIPESTATUS[0]}"
+      - name: gwlog (the agent cannot write the log)
+        continue-on-error: true
+        run: cd /tmp/mu && FHIRCTL_MU_AGENT=fhgw-agent ./gwlog.test -test.v -test.count=1 -test.run 'Multiuser' 2>&1 | tee gwlog.out; exit "${PIPESTATUS[0]}"
+      - name: gwbind (no multi-user tests; its fast tests run as built)
+        continue-on-error: true
+        run: cd /tmp/mu && ./gwbind.test -test.count=1 -test.v 2>&1 | tee gwbind.out; exit "${PIPESTATUS[0]}"
+      - name: inboxd (inbox permissions, as root)
+        continue-on-error: true
         run: |
           cd /tmp/mu
-          ./launch.test -test.v -test.count=1 -test.run 'Multiuser'
-      - name: Fail if a multi-user test was skipped
+          sudo env FHIRCTL_MU_STATE=/var/lib/fhirctl-mu FHIRCTL_MU_GATEWAY=fhgw-gw FHIRCTL_MU_BINDER=fhgw-binder \
+            FHIRCTL_MU_BINDER2=fhgw-binder2 FHIRCTL_MU_AGENT=fhgw-agent \
+            ./inboxd.test -test.v -test.count=1 -test.run 'Multiuser' 2>&1 | tee inboxd.out; exit "${PIPESTATUS[0]}"
+      - name: hostcheck (groups, paths and sudo rules, as root)
+        continue-on-error: true
         run: |
           cd /tmp/mu
-          ! ./launch.test -test.v -test.count=1 -test.run 'Multiuser' | grep -- '--- SKIP'
+          sudo env FHIRCTL_MU_AGENT=fhgw-agent FHIRCTL_MU_GATEWAY=fhgw-gw FHIRCTL_MU_ADMIN="$USER" \
+            ./hostcheck.test -test.v -test.count=1 -test.run 'Multiuser' 2>&1 | tee hostcheck.out; exit "${PIPESTATUS[0]}"
+      - name: Report which tests ran
+        if: always()
+        run: |
+          cd /tmp/mu
+          {
+            echo "## Multi-user tests (Linux)"
+            for p in launch gwserve gwlog gwbind inboxd hostcheck; do
+              echo "### $p"
+              if [ -f "$p.out" ]; then
+                grep -E -- '^\s*--- (PASS|FAIL|SKIP)' "$p.out" | sed 's/^/    /' || echo "    no test ran"
+              else
+                echo "    did not run"
+              fi
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Fail if a multi-user test failed or was skipped
+        if: always()
+        run: |
+          cd /tmp/mu
+          ! grep -E -- '--- (FAIL|SKIP)' launch.out gwserve.out gwlog.out inboxd.out hostcheck.out

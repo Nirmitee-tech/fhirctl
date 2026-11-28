@@ -62,12 +62,16 @@ type LogService interface {
 
 // Options configure the service.
 type Options struct {
-	OS       OS
-	Layout   Layout
-	Config   *signed.Config
-	Policy   *policy.Policy
-	Log      LogSink    // may be nil
-	Writer   LogService // may be nil
+	OS     OS
+	Layout Layout
+	Config *signed.Config
+	Policy *policy.Policy
+	Log    LogSink    // may be nil
+	Writer LogService // may be nil
+	// Seen, when set, is read after each poll so every verified revoke in
+	// the store is added to the seen set. Sessions read the store
+	// read-only, so inboxd is the only process that writes the seen set.
+	Seen     *RevokeStore
 	Interval time.Duration
 	// Dev skips the separate-user, group and folder-mode checks. In --dev
 	// the agent and gateway are one OS user (R-V56 "--dev").
@@ -238,6 +242,11 @@ func (s *Service) Poll(ctx context.Context) {
 	s.members = map[string]bool{}
 	s.pollInbox(ctx, true)
 	s.pollInbox(ctx, false)
+	if s.o.Seen != nil {
+		if _, err := s.o.Seen.Entries(ctx); err != nil {
+			s.log(ctx, "seen", "error", "seen-set-failed", nil)
+		}
+	}
 	now := s.o.OS.Now()
 	if err := s.o.OS.Replace(s.o.Layout.Heartbeat(), []byte(now.UTC().Format(time.RFC3339Nano)+"\n"), HeartbeatMode); err != nil {
 		s.log(ctx, "heartbeat", "error", "heartbeat-write-failed", nil)

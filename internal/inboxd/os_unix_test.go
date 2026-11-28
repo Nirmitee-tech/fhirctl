@@ -156,7 +156,16 @@ func TestRealLock(t *testing.T) {
 		t.Fatalf("second lock: %v", err)
 	}
 	rel()
-	rel2, err := r.Lock(p)
+	// Another parallel test that starts a process at this moment holds a
+	// copy of the lock's file handle until that process starts its program,
+	// so the lock can stay taken for a moment after rel. Retry briefly.
+	var rel2 func()
+	for i := 0; ; i++ {
+		if rel2, err = r.Lock(p); err == nil || i == 50 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

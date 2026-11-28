@@ -1,9 +1,10 @@
 # Gateway launchers and caller identity
 
 **The agent gateway is a preview. Do not use it with patient data (PHI).**
-The gateway as a whole is not built yet. This page covers one part of it: how
-a gateway session learns which OS user is calling it, and the small bridge
-program an MCP client runs.
+This page covers how a gateway session learns which OS user is calling it,
+and the small bridge program an MCP client runs. The gateway itself
+(`fhirctl gateway serve --socket` and `--stdio`) is described in
+gateway-serve.md.
 
 ## What exists in this part
 
@@ -16,8 +17,9 @@ program an MCP client runs.
 - The socket side. For each connection, the gateway asks the kernel which
   user ID is on the other end (`SO_PEERCRED` on Linux, `LOCAL_PEERCRED` on
   macOS, the same option `getpeereid` reads). It refuses a caller it cannot
-  identify, a caller running as the gateway's own user, and a user the signed
-  policy does not map to an agent. The reason is logged by the gateway. The
+  identify, a caller running as the gateway's own user, and any user other
+  than the agent user named in the host settings, which the admin-signed
+  host-check record also records. The reason is logged by the gateway. The
   client only sees the connection close, so nothing but MCP bytes ever reaches
   it.
 - The `sudo` launcher identity. The gateway trusts `SUDO_UID` only when the
@@ -26,7 +28,7 @@ program an MCP client runs.
   number naming a mapped agent that is not the gateway user. With the socket
   launcher, `SUDO_UID` is never read.
 - The launcher argument check. Through the launcher, the gateway accepts only
-  the fixed arguments `gateway --stdio`. `--dev`, `--config` and any patient,
+  the fixed arguments `gateway serve --stdio`. `--dev`, `--config` and any patient,
   binding or agent argument are refused by name, and so is any `FHIRCTL_`
   variable. Error messages name the argument or variable, never its value.
   Before it starts the gateway, the launcher changes to `/` and turns off core
@@ -57,21 +59,24 @@ program an MCP client runs.
   test for Windows runs only on the Windows CI job.
 - Written but not yet run: the tests with real, separate OS users (build tag
   `multiuser`). The GitHub Actions job `multiuser` creates the users on a
-  Linux runner and runs them. It is marked non-blocking (`continue-on-error`)
-  until every gateway part is merged. Nothing in this part has been run on
-  Linux, Ubuntu or RHEL, or with real separate users.
-- Not tested: the service unit templates under systemd or launchd. Their text
-  is checked by a unit test only.
+  Linux runner and now builds and runs the multi-user tests of every gateway
+  part (launch, gwserve, gwlog, inboxd, hostcheck; gwbind has none), each in
+  its own step, and lists in the job summary which tests passed, failed or
+  were skipped. It is marked non-blocking (`continue-on-error`). Nothing in
+  this part has been run on Linux, Ubuntu or RHEL, or with real separate
+  users, until that job passes.
+- The bridge also ran in the one-user end-to-end test of the gateway (see
+  gateway-serve.md), against a real `serve --socket` process.
+- Not tested: the service unit templates under systemd or launchd. Their text,
+  including the exact command each runs, is checked by a unit test only.
 
 ## Not in this part yet
 
-- The command that serves MCP on the socket (`gateway --socket` in the unit
-  templates) and `gateway --stdio`. They come with the gateway core.
-- Reading the host-check record and the signed policy. This part takes them
-  through two small interfaces, so `install` and the policy code can supply
-  them.
 - Writing, starting and removing the service units (`install`,
   `install --uninstall`), and `doctor` reporting whether the service runs.
+  The units under `deploy/` now run the real commands
+  (`gateway serve --socket` and `gateway inboxd`), but install does not
+  write them yet.
 - Choosing the socket path at install time. Today it is built into the binary
   (`/var/run/fhirctl/gateway.sock`). A different path needs a build with
   `-ldflags "-X github.com/Nirmitee-tech/fhirctl/internal/launch.SocketPath=PATH"`.

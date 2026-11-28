@@ -258,7 +258,16 @@ func TestCheckRecord(t *testing.T) {
 	if err := CheckRecord(ok); err != nil {
 		t.Fatal(err)
 	}
+	// Counts and list fields: a search may return many ids, so the list
+	// fields may run past one plain value, up to 48 KiB.
+	long := strings.Repeat("Observation/o1234567,", 1000)
+	if err := CheckRecord(rec("a", "fhir_search", map[string]string{"returned": "1000", "withheld": "2", "withheld_reason": "outside-compartment", "resource_ids": long})); err != nil {
+		t.Fatal(err)
+	}
 	bad := []gwcore.LogRecord{
+		rec("a", "t", map[string]string{"resource_ids": strings.Repeat(long, 3)}),
+		rec("a", "t", map[string]string{"resource_ids": "a\tb"}),
+		rec("a", "t", map[string]string{"returned": strings.Repeat("1", 600)}),
 		rec("a", "", nil),
 		{Tool: "t", Decision: "maybe"},
 		rec("a", "t", map[string]string{"name": "Smith"}),
@@ -277,7 +286,7 @@ func TestCheckRecord(t *testing.T) {
 	// The writer refuses such records before they reach the chain.
 	r := newRig(t)
 	w := r.open(t, nil)
-	if err := w.Append(context.Background(), bad[2]); err == nil || !strings.Contains(err.Error(), "name_hmac") {
+	if err := w.Append(context.Background(), bad[5]); err == nil || !strings.Contains(err.Error(), "name_hmac") {
 		t.Fatalf("%v", err)
 	}
 	if HMAC([]byte("k"), "u1", "v") == HMAC([]byte("k"), "u2", "v") || HMACKeyID([]byte("a")) == HMACKeyID([]byte("b")) {

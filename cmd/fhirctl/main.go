@@ -61,11 +61,11 @@ Commands:
                                      Then sign with --audit-key keystore:NAME.
   fhirctl audit verify <log> <pub>   Check that an audit log has not been changed.
   fhirctl gateway init --deployment NAME
-                                     Make the deployment ID and admin key for a future
-                                     agent gateway (the gateway is not built yet).
+                                     Make the deployment ID and admin key for the
+                                     agent gateway (a preview, never for PHI).
   fhirctl gateway keygen --person ID Make a binder, approver or revoker signing key.
-  fhirctl gateway serve --stdio --dev ...
-                                     Preview read-only agent gateway over stdio, --dev only.
+  fhirctl gateway serve --socket | --stdio | --stdio --dev ...
+                                     Preview read-only agent gateway (never for PHI).
                                      Synthetic data only, never PHI.
   fhirctl gateway verify-log ...     Check the gateway log against its second store (preview).
   fhirctl gateway report ...         Access report for a patient, session or refusals (preview).

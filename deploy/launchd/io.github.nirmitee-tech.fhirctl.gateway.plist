@@ -3,8 +3,8 @@
 <!--
   fhirctl gateway socket service for launchd (macOS preview, do not use with
   patient data). Template: `fhirctl gateway install` fills @FHIRCTL@ and
-  @GATEWAY_USER@ and writes it to /Library/LaunchDaemons. The command that
-  serves MCP on the socket is wired when the gateway core lands.
+  @GATEWAY_USER@ and writes it to /Library/LaunchDaemons. A failed start
+  check exits 0, which KeepAlive SuccessfulExit=false does not restart.
 -->
 <plist version="1.0">
 <dict>
@@ -14,6 +14,7 @@
 	<array>
 		<string>@FHIRCTL@</string>
 		<string>gateway</string>
+		<string>serve</string>
 		<string>--socket</string>
 	</array>
 	<key>UserName</key>

@@ -1,6 +1,7 @@
 # fhirctl inbox service (preview, do not use with patient data).
 # Template: `fhirctl gateway install` fills @FHIRCTL@ and @GATEWAY_USER@.
-# inboxd takes no arguments and reads the fixed config path (R-V56).
+# inboxd takes no arguments and reads /etc/fhirctl. It also hosts the one
+# log writer on <state>/log/writer.sock.
 [Unit]
 Description=fhirctl gateway inbox service (preview)
 After=local-fs.target

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Nirmitee-tech/fhirctl/internal/audit"
@@ -49,6 +51,33 @@ func TestRunVersionDefaults(t *testing.T) {
 // Integration: build the real binary once and drive it like a user.
 var bin string
 
+// noCoverNoise drops the line the Go coverage runtime prints when several
+// instrumented copies of one binary start at once and race on its metadata
+// file (seen under make cover only). It is not fhirctl output.
+func noCoverNoise(s string) string {
+	var keep []string
+	skipBlank := false
+	for _, l := range strings.SplitAfter(s, "\n") {
+		switch {
+		case strings.HasPrefix(l, "error: coverage meta-data emit failed"):
+			skipBlank = true // the runtime ends its message with a blank line
+		case skipBlank && l == "\n":
+			skipBlank = false
+		default:
+			skipBlank = false
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep, "")
+}
+
+// prebuild, when set, starts building another test binary in the
+// background while the serial tests run.
+var prebuild func()
+
+// postrun, when set, runs after the tests to clean up what prebuild made.
+var postrun func()
+
 func TestMain(m *testing.M) {
 	dir, _ := os.MkdirTemp("", "fhirctl-bin")
 	bin = filepath.Join(dir, "fhirctl")
@@ -66,7 +95,24 @@ func TestMain(m *testing.M) {
 		os.Stderr.Write(out)
 		os.Exit(1)
 	}
+	// Run the new binary once before the parallel tests start. On macOS the
+	// first run of a new executable waits for the system to check it; in one
+	// run on 28 Nov 2026 a plain `fhirctl version` took 9.5 s inside the
+	// parallel tests. The other test binaries are built in the background
+	// meanwhile.
+	_ = exec.Command(bin, "version").Run()
+	go ldOnce.Do(buildLdBin)
+	if prebuild != nil {
+		prebuild()
+	}
 	code := m.Run()
+	if postrun != nil {
+		postrun()
+	}
+	ldOnce.Do(buildLdBin) // waits for a build still running
+	if ldBin != "" {
+		os.RemoveAll(filepath.Dir(ldBin))
+	}
 	os.RemoveAll(dir)
 	os.Exit(code)
 }
@@ -80,16 +126,50 @@ func TestBinaryVersion(t *testing.T) {
 }
 
 // The release build sets these with -ldflags -X; check that the injected values reach the output.
+// ldBin is one binary built with every -X value the tests check: the
+// version stamps and the gateway socket path the bridge test listens on. It
+// is shared, so the suite links one extra binary instead of two.
+var (
+	ldOnce        sync.Once
+	ldBin, ldSock string
+	ldErr         error
+)
+
+func buildLdBin() {
+	base := "/tmp" // Unix socket paths must stay short
+	if runtime.GOOS == "windows" {
+		base = ""
+	}
+	d, err := os.MkdirTemp(base, "fld")
+	if err != nil {
+		ldErr = err
+		return
+	}
+	ldSock, ldBin = filepath.Join(d, "g.sock"), filepath.Join(d, "fhirctl-ld")
+	if runtime.GOOS == "windows" {
+		ldBin += ".exe"
+	}
+	ld := "-X main.version=1.2.3 -X main.commit=abc1234 -X main.date=2026-11-28T00:00:00Z -X github.com/Nirmitee-tech/fhirctl/internal/launch.SocketPath=" + ldSock
+	if out, err := exec.Command("go", "build", "-ldflags", ld, "-o", ldBin, ".").CombinedOutput(); err != nil {
+		ldErr = fmt.Errorf("build: %v %s", err, out)
+		return
+	}
+	_ = exec.Command(ldBin, "version").Run()
+}
+
+// ldflagsBin returns the shared binary and its socket path.
+func ldflagsBin(t *testing.T) (string, string) {
+	t.Helper()
+	ldOnce.Do(buildLdBin)
+	if ldErr != nil {
+		t.Fatal(ldErr)
+	}
+	return ldBin, ldSock
+}
+
 func TestBinaryVersionLdflags(t *testing.T) {
 	t.Parallel()
-	b := filepath.Join(t.TempDir(), "fhirctl-ver")
-	if runtime.GOOS == "windows" {
-		b += ".exe"
-	}
-	ld := "-X main.version=1.2.3 -X main.commit=abc1234 -X main.date=2026-11-28T00:00:00Z"
-	if out, err := exec.Command("go", "build", "-ldflags", ld, "-o", b, ".").CombinedOutput(); err != nil {
-		t.Fatalf("%s %v", out, err)
-	}
+	b, _ := ldflagsBin(t)
 	out, err := exec.Command(b, "version").Output()
 	if err != nil || strings.TrimSpace(string(out)) != "fhirctl 1.2.3 (commit abc1234, built 2026-11-28T00:00:00Z)" {
 		t.Fatalf("out=%q err=%v", out, err)

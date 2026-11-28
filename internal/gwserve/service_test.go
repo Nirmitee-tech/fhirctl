@@ -1,10 +1,13 @@
 package gwserve
 
 import (
+	"maps"
+
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Nirmitee-tech/fhirctl/internal/gwlog"
 	"os"
 	"strings"
 	"sync"
@@ -86,6 +89,17 @@ func (l *memLog) last() gwcore.LogRecord {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.recs[len(l.recs)-1]
+}
+
+func (l *memLog) all() []gwcore.LogRecord {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make([]gwcore.LogRecord, len(l.recs))
+	for i, r := range l.recs {
+		r.Fields = maps.Clone(r.Fields)
+		out[i] = r
+	}
+	return out
 }
 
 func (l *memLog) dump() string {
@@ -533,19 +547,33 @@ func TestLogContent(t *testing.T) {
 	rec := r.log.last()
 	if rec.Agent != "fhgw-agent" || rec.Person != "clin" || rec.BindingID != "b1" || rec.Fields["signer"] != "admin" ||
 		rec.Fields["on_behalf"] != "clin" || rec.Fields["policy_hash"] == "" || rec.Fields["hmac_key_id"] != r.svc.KeyID() ||
-		rec.Fields["params"] != "_id,gender" || rec.Fields["upstream"] != base {
+		rec.Fields["param_names"] != "_id,gender" || rec.Fields["base_url"] != base {
 		t.Fatalf("%+v", rec)
 	}
 	dump := r.log.dump()
 	if strings.Contains(dump, "Smith") || strings.Contains(dump, `"Patient/A"`) || strings.Contains(dump, "Patient/A,") {
 		t.Fatalf("plain value in log: %s", dump)
 	}
-	if !strings.Contains(rec.Fields["ids"], "Patient/"+r.svc.hash("A")) {
-		t.Fatalf("patient id not hashed: %v", rec.Fields["ids"])
+	if rec.Fields["patient_ids_hmac"] != r.svc.hash("A") || rec.Fields["resource_ids"] != "" {
+		t.Fatalf("patient id not hashed: %v", rec.Fields)
 	}
 	r.call(t, ToolRead, `{"resourceType":"Patient","id":"A"}`)
-	if r.log.last().Fields["id"] != r.svc.hash("A") {
+	if r.log.last().Fields["id_hmac"] != r.svc.hash("A") {
 		t.Fatal("read id not hashed")
+	}
+	r.up.read["Observation/o1"] = obs("o1", "A", "")
+	r.call(t, ToolRead, `{"resourceType":"Observation","id":"o1"}`)
+	if r.log.last().Fields["resource_ids"] != "Observation/o1" {
+		t.Fatalf("read id: %v", r.log.last().Fields)
+	}
+	// Every record the session wrote passes the real log writer's
+	// minimising check, once the --dev note is dropped (--dev never uses
+	// that writer).
+	for _, rec := range r.log.all() {
+		delete(rec.Fields, "dev")
+		if err := gwlog.CheckRecord(rec); err != nil {
+			t.Errorf("%v: %+v", err, rec)
+		}
 	}
 	if r.svc.Caller().Launcher != "dev" {
 		t.Fatal("launcher")

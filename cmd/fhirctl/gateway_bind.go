@@ -17,7 +17,10 @@ import (
 	"time"
 
 	"github.com/Nirmitee-tech/fhirctl/internal/gwbind"
+	"github.com/Nirmitee-tech/fhirctl/internal/gwrun"
+	"github.com/Nirmitee-tech/fhirctl/internal/hostcheck"
 	"github.com/Nirmitee-tech/fhirctl/internal/inboxd"
+	"github.com/Nirmitee-tech/fhirctl/internal/launch"
 	"github.com/Nirmitee-tech/fhirctl/internal/policy"
 	"github.com/Nirmitee-tech/fhirctl/internal/signed"
 )
@@ -43,9 +46,12 @@ const gatewayBindUsage = `Usage:
   fhirctl gateway reload --config gateway.json --policy POLICY --key admin.key --state DIR
       [--clear-binding AGENT/OS_USER] [--passphrase-fd N]
       Tell every gateway process to load the policy again.
+  fhirctl gateway inboxd [--config gateway.json --host host.json]
+      Run the inbox service as the gateway user, as systemd or launchd does:
+      no arguments reads /etc/fhirctl. It also hosts the one log writer.
   fhirctl gateway inboxd --config gateway.json --policy POLICY --state DIR
       [--attestation FILE] [--dev] [--once]
-      Run the inbox service as the gateway user.
+      Handle the inboxes without the log writer (--dev for one-user tests).
 
 The gateway is a preview. It is for synthetic and de-identified test data only.
 It must not be used with protected health information. The admin signing
@@ -380,8 +386,18 @@ func gatewayInboxd(args []string, _ io.Reader, out, errw io.Writer) error {
 	att := b.fs.String("attestation", "", "the signed data attestation (default attestation.json next to the config)")
 	dev := b.fs.Bool("dev", false, "one-user test mode: skips the separate-user, group and folder-mode checks")
 	once := b.fs.Bool("once", false, "handle the inboxes once and exit")
-	if err := b.fs.Parse(args); err != nil || b.fs.NArg() != 0 || *b.cfg == "" || *b.pol == "" || *b.state == "" {
+	host := b.fs.String("host", "", "host.json: run as the service, hosting the log writer")
+	if err := b.fs.Parse(args); err != nil || b.fs.NArg() != 0 {
 		return bindUsageErr(errw, err)
+	}
+	if len(args) == 0 || *host != "" {
+		if *b.pol != "" || *b.state != "" || *att != "" || *dev || *once {
+			return bindUsageErr(errw, errors.New("with --host (or no arguments) the policy, state folder and attestation come from host.json"))
+		}
+		return inboxdService(*b.cfg, *host, errw)
+	}
+	if *b.cfg == "" || *b.pol == "" || *b.state == "" {
+		return bindUsageErr(errw, nil)
 	}
 	now := time.Now()
 	cfg, pol, err := b.loadPolicy(now)
@@ -418,5 +434,51 @@ func gatewayInboxd(args []string, _ io.Reader, out, errw io.Writer) error {
 		fmt.Fprintf(out, "Copied %d, duplicates %d, refused %d.\n", svc.Copied, svc.Duplicates, svc.Rejected)
 		return nil
 	}
+	return svc.Run(ctx)
+}
+
+// inboxdService is `gateway inboxd` as the service runs it: no arguments,
+// the fixed config folder, the inbox service start checks, and the one log
+// writer hosted in its own goroutine.
+func inboxdService(cfgPath, hostPath string, errw io.Writer) error {
+	seams, dir, err := gatewaySeams()
+	if err != nil {
+		return err
+	}
+	if cfgPath == "" {
+		cfgPath = filepath.Join(dir, gwrun.ConfigFile)
+	}
+	if hostPath == "" {
+		hostPath = filepath.Join(dir, gwrun.HostFile)
+	}
+	d, err := gwrun.Load(cfgPath, hostPath, time.Now())
+	if err != nil {
+		return startRefused(err)
+	}
+	a := d.Attestation
+	fmt.Fprintf(errw, "Data attestation: no-phi, basis %s, signed by %s, until %s.\n", a.Basis, a.AdminPerson, a.NotAfter.Format(time.RFC3339))
+	fmt.Fprintln(errw, previewLine)
+	if n := launch.PreviewNotice(runtime.GOOS); n != "" {
+		fmt.Fprintln(errw, n)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	hc := &hostcheck.Checker{OS: seams.Host, Settings: d.Settings, Config: d.Config}
+	if err := gwrun.Gate(hc.Check(ctx), gwrun.InboxdChecks, errw); err != nil {
+		return startRefused(err)
+	}
+	ls, err := gwrun.OpenLogService(d, seams.Log)
+	if err != nil {
+		return startRefused(err)
+	}
+	l := d.Layout()
+	svc := inboxd.New(inboxd.Options{OS: seams.Inbox, Layout: l, Config: d.Config, Policy: d.Policy, Log: ls.W, Writer: ls,
+		Seen: &inboxd.RevokeStore{OS: seams.Inbox, Layout: l, Config: d.Config, Policy: d.Policy}})
+	if err := svc.Start(); err != nil {
+		ls.Close()
+		return startRefused(err)
+	}
+	defer svc.Close()
+	fmt.Fprintln(errw, "inboxd is running: revokes first, then bindings; the log writer is on "+filepath.Join(l.State, "log", "writer.sock")+".")
 	return svc.Run(ctx)
 }

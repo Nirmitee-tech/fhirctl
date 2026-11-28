@@ -49,7 +49,16 @@ var plainFields = map[string]bool{
 	"query":            true, // report query kind, never its value
 	"removed_from":     true,
 	"removed_to":       true,
+	"returned":         true, // count of resources returned
+	"withheld":         true, // count of resources withheld
+	"withheld_reason":  true, // fixed reason code
 }
+
+// listFields hold comma-separated lists, so they may be longer than one
+// plain value: a search can return many records.
+var listFields = map[string]bool{"resource_ids": true, "version_ids": true, "param_names": true}
+
+const maxList = 48 << 10
 
 const maxPlain = 512
 
@@ -103,7 +112,11 @@ func CheckRecord(r gwcore.LogRecord) error {
 		if !plainFields[k] {
 			return fmt.Errorf("log field %s is not allowed in plain form; send it as %s_hmac", k, k)
 		}
-		if !plainText(v) {
+		limit := maxPlain
+		if listFields[k] {
+			limit = maxList
+		}
+		if len(v) > limit || strings.IndexFunc(v, unicode.IsControl) >= 0 {
 			return fmt.Errorf("log field %s is too long or holds control characters", k)
 		}
 	}

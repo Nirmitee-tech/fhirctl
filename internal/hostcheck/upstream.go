@@ -60,6 +60,11 @@ func urlProblems(goos string, s *Settings, dev bool) (problems, warnings []strin
 	return problems, nil
 }
 
+// NetConfig is how the gateway reaches the upstream: the pinned CA only
+// (never the system pool), the SPKI pins, the client certificate, and no
+// proxy or setting from the environment.
+func (s *Settings) NetConfig() netcfg.Config { return s.netcfg() }
+
 func (s *Settings) netcfg() netcfg.Config {
 	t := s.Upstream.TLS
 	return netcfg.Config{CAFile: t.CAFile, PinnedCA: t.CAFile != "", CASHA256: t.CASHA256, SPKIPins: t.SPKISHA256,

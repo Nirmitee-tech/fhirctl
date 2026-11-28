@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,17 +32,8 @@ func (a oneAgent) IsAgent(n string) bool { return n == string(a) }
 // pretends to run as another user, since this test has only one user.
 func TestBinaryBridgeToSocketServer(t *testing.T) {
 	t.Parallel()
-	d, err := os.MkdirTemp("/tmp", "fb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(d)
-	sock := filepath.Join(d, "g.sock")
-	b := filepath.Join(d, "fhirctl")
-	ld := "-X github.com/Nirmitee-tech/fhirctl/internal/launch.SocketPath=" + sock
-	if out, err := exec.Command("go", "build", "-ldflags", ld, "-o", b, ".").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
-	}
+	b, sock := ldflagsBin(t)
+	os.Remove(sock)
 	u, err := user.Current()
 	if err != nil {
 		t.Fatal(err)

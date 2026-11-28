@@ -360,7 +360,8 @@ func (c *Checker) secrets(e *env) (probs, metas []string) {
 		probs = append(probs, fmt.Sprintf("The settings name the environment variable %s for a secret. Secrets are never taken from the environment; put it in a file owned by the gateway user.", v))
 	}
 	gw := append([]string{}, c.Settings.SecretFiles...)
-	for _, p := range []string{c.Settings.Upstream.TLS.ClientKey, c.Settings.Upstream.TLS.ClientCert} {
+	for _, p := range []string{c.Settings.Upstream.TLS.ClientKey, c.Settings.Upstream.TLS.ClientCert,
+		c.Settings.Upstream.TLS.CredentialFile, c.Settings.Log.AuditKey, c.Settings.Log.HMACKey} {
 		if p != "" {
 			gw = append(gw, p)
 		}

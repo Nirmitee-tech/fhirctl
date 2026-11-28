@@ -11,10 +11,10 @@ import (
 func TestCheckInvocation(t *testing.T) {
 	t.Parallel()
 	clean := []string{"PATH=/usr/bin", "HOME=/var/empty"}
-	if err := CheckInvocation([]string{"gateway", "--stdio"}, LauncherArgs, clean, nil); err != nil {
+	if err := CheckInvocation([]string{"gateway", "serve", "--stdio"}, LauncherArgs, clean, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckInvocation([]string{"gateway", "--stdio"}, LauncherArgs, append(clean, "FHIRCTL_OK=1"), []string{"FHIRCTL_OK"}); err != nil {
+	if err := CheckInvocation([]string{"gateway", "serve", "--stdio"}, LauncherArgs, append(clean, "FHIRCTL_OK=1"), []string{"FHIRCTL_OK"}); err != nil {
 		t.Fatalf("allowed variable refused: %v", err)
 	}
 	cases := []struct {
@@ -27,10 +27,12 @@ func TestCheckInvocation(t *testing.T) {
 		{[]string{"--binding", "b"}, clean, "binding inbox"},
 		{[]string{"--agent=x"}, clean, "OS identity"},
 		{[]string{"gateway"}, clean, "got 1 arguments"},
-		{[]string{"gateway", "--http"}, clean, "argument 2"},
-		{[]string{"gateway", "--stdio"}, append(clean, "FHIRCTL_ALLOW_HTTP=1"), "FHIRCTL_ALLOW_HTTP is set"},
-		{[]string{"gateway", "--stdio"}, append(clean, "fhirctl_dev=1"), "fhirctl_dev is set"},
-		{[]string{"gateway", "--stdio"}, append(clean, "FHIRCTL_DEV"), "FHIRCTL_DEV is set"},
+		{[]string{"gateway", "--stdio"}, clean, "got 2 arguments"},
+		{[]string{"gateway", "serve", "--http"}, clean, "argument 3"},
+		{[]string{"gateway", "serve", "--socket"}, clean, "argument 3"},
+		{[]string{"gateway", "serve", "--stdio"}, append(clean, "FHIRCTL_ALLOW_HTTP=1"), "FHIRCTL_ALLOW_HTTP is set"},
+		{[]string{"gateway", "serve", "--stdio"}, append(clean, "fhirctl_dev=1"), "fhirctl_dev is set"},
+		{[]string{"gateway", "serve", "--stdio"}, append(clean, "FHIRCTL_DEV"), "FHIRCTL_DEV is set"},
 	}
 	for _, c := range cases {
 		err := CheckInvocation(c.args, LauncherArgs, c.env, nil)
@@ -44,13 +46,13 @@ func TestCheckInvocation(t *testing.T) {
 }
 
 func FuzzCheckInvocation(f *testing.F) {
-	f.Add("gateway", "--stdio", "PATH=/bin")
-	f.Add("gateway", "--dev", "FHIRCTL_X=1")
+	f.Add("serve", "--stdio", "PATH=/bin")
+	f.Add("serve", "--dev", "FHIRCTL_X=1")
 	f.Add("--config", "a", "")
 	f.Fuzz(func(t *testing.T, a, b, env string) {
-		err := CheckInvocation([]string{a, b}, LauncherArgs, []string{env}, nil)
+		err := CheckInvocation([]string{"gateway", a, b}, LauncherArgs, []string{env}, nil)
 		if err == nil {
-			if a != "gateway" || b != "--stdio" {
+			if a != "serve" || b != "--stdio" {
 				t.Fatalf("accepted %q %q", a, b)
 			}
 			n, _, _ := strings.Cut(env, "=")

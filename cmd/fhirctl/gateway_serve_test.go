@@ -73,7 +73,7 @@ func TestBinaryGatewayServe(t *testing.T) {
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("%v: %s", err, errb.String())
 	}
-	if !strings.HasPrefix(errb.String(), "fhirctl gateway: --dev mode. Signatures prove nothing") {
+	if !strings.HasPrefix(noCoverNoise(errb.String()), "fhirctl gateway: --dev mode. Signatures prove nothing") {
 		t.Fatalf("stderr %q", errb.String())
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -141,8 +141,12 @@ func TestGatewayServeRefusals(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no stdio":      {[]string{"--dev"}, "needs --stdio"},
-		"no dev":        {[]string{"--stdio"}, "Only --dev runs"},
+		"no stdio":      {[]string{"--dev"}, "exactly one of --stdio and --socket"},
+		"both":          {[]string{"--stdio", "--socket"}, "exactly one of --stdio and --socket"},
+		"socket dev":    {[]string{"--socket", "--dev"}, "no --dev form"},
+		"dev flags":     {[]string{"--socket", "--policy", "p.json"}, "are --dev flags"},
+		"stdio config":  {[]string{"--stdio", "--config", "x"}, "never accepted with --stdio"},
+		"socket files":  {[]string{"--socket", "--config", filepath.Join(dir, "none.json"), "--host", filepath.Join(dir, "none.json")}, "could not be read"},
 		"bad flag":      {[]string{"--nope"}, ""},
 		"extra arg":     {append(append([]string(nil), base...), "x"), "unexpected argument"},
 		"missing flags": {[]string{"--stdio", "--dev"}, ""},
@@ -159,6 +163,15 @@ func TestGatewayServeRefusals(t *testing.T) {
 		if err == nil || (tc.want != "" && !strings.Contains(err.Error(), tc.want)) {
 			t.Errorf("%s: %v", name, err)
 		}
+		if out.Len() != 0 {
+			t.Errorf("%s: stdout %q", name, out.String())
+		}
+	}
+	// A service that fails a start check exits so its unit does not restart
+	// it in a loop: 78 on Linux, 0 on macOS.
+	var ee *exitError
+	if err := gatewayServe([]string{"--socket", "--config", filepath.Join(dir, "none.json")}, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); !errors.As(err, &ee) || ee.ExitCode() != refusedCode() {
+		t.Errorf("socket start refusal: %v", err)
 	}
 	bad := filepath.Join(dir, "bad.json")
 	_ = os.WriteFile(bad, []byte(`{"format":"x"}`), 0o600)
@@ -173,6 +186,17 @@ func TestGatewayServeRefusals(t *testing.T) {
 	if err := gatewayServe(args, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Errorf("other person: %v", err)
 	}
+}
+
+// refusedCode is the exit code of a service whose start check failed.
+func refusedCode() int {
+	switch runtime.GOOS {
+	case "linux":
+		return 78
+	case "darwin":
+		return 0
+	}
+	return 1
 }
 
 type winOS struct{ gwserve.RealOS }

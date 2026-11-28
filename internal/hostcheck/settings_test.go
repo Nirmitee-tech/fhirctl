@@ -42,6 +42,9 @@ func TestParseSettings(t *testing.T) {
 		"socket path":              {func(m map[string]any) { up(m)["reach"] = "socket"; up(m)["socket"] = "x" }, "absolute path"},
 		"socket scheme":            {func(m map[string]any) { up(m)["reach"] = "socket"; up(m)["socket"] = "/s" }, "http+unix"},
 		"reach":                    {func(m map[string]any) { up(m)["reach"] = "open" }, "reach must be"},
+		"state dir":                {func(m map[string]any) { m["state_dir"] = "state" }, "state must be an absolute path"},
+		"log file":                 {func(m map[string]any) { m["log"] = map[string]any{"hmac_key": "k"} }, "k must be an absolute path"},
+		"credential":               {func(m map[string]any) { up(m)["tls"] = map[string]any{"credential_file": "t"} }, "t must be an absolute path"},
 	}
 	for name, tc := range cases {
 		m := validSettingsJSON()
@@ -56,6 +59,8 @@ func TestParseSettings(t *testing.T) {
 	m := validSettingsJSON()
 	up(m)["reach"], up(m)["socket"], up(m)["base_url"] = "socket", "/s", "http+unix://upstream/fhir"
 	m["launcher"], m["launcher_path"], m["host_check_max_age"] = "sudo", "/l", "24h"
+	m["state_dir"], m["policy_file"], m["attestation_file"] = "/var/lib/fhirctl", "/etc/fhirctl/policy.json", "/etc/fhirctl/attestation.json"
+	m["log"] = map[string]any{"file": "/var/lib/fhirctl/log/gateway.log", "second_store": "/var/log/fhirctl/store", "audit_key": "/etc/fhirctl/audit.key", "hmac_key": "/etc/fhirctl/hmac/current.key", "log_id": "lab"}
 	if _, err := ParseSettings(enc(m)); err != nil {
 		t.Fatal(err)
 	}
@@ -87,16 +92,23 @@ func TestCheckerFileRules(t *testing.T) {
 	s.Upstream.TLS.ClientCert, s.Upstream.TLS.ClientKey = "/var/lib/fhirctl/client.pem", "/var/lib/fhirctl/client.key"
 	f.File("/var/lib/fhirctl/client.pem", 0o600, gatewayUID, gwGID, "c").File("/var/lib/fhirctl/client.key", 0o604, gatewayUID, gwGID, "k")
 	f.Dir("/var/lib/fhirctl", 0o711, gatewayUID, gwGID)
+	// The upstream token, the audit key and the HMAC key are secrets too.
+	s.Upstream.TLS.CredentialFile, s.Log.AuditKey, s.Log.HMACKey = "/var/lib/fhirctl/token", "/var/lib/fhirctl/audit.key", "/var/lib/fhirctl/hmac.key"
+	f.File("/var/lib/fhirctl/token", 0o644, gatewayUID, gwGID, "t").File("/var/lib/fhirctl/audit.key", 0o640, gatewayUID, staffGID, "a").
+		File("/var/lib/fhirctl/hmac.key", 0o600, gatewayUID, gwGID, "h")
 	f.File(p.caFile, 0o644, gatewayUID, gwGID, string(p.caPEM))
 	f.Dir("/var/lib/fhirctl/log", 0o755, gatewayUID, gwGID)
 	s.DataFiles = append(s.DataFiles, "/var/lib/fhirctl/none")
 	_, cfg := adminKey(t)
 	cs := checker(f, s, cfg, upstream(t, p, tls0, status(401))).Check(context.Background())
 	sec := failed(cs, "secrets")
-	for _, want := range []string{"FHIR_PASSWORD", "owner ghost", "binder.key can be read", "client.key can be read"} {
+	for _, want := range []string{"FHIR_PASSWORD", "owner ghost", "binder.key can be read", "client.key can be read", "token can be read", "audit.key can be read"} {
 		if !strings.Contains(sec, want) {
 			t.Errorf("secrets: missing %q in\n%s", want, sec)
 		}
+	}
+	if strings.Contains(sec, "hmac.key") {
+		t.Errorf("a safe HMAC key failed:\n%s", sec)
 	}
 	if m := failed(cs, "protected-paths"); !strings.Contains(m, "must be owned by root or the admin user") {
 		t.Error(m)

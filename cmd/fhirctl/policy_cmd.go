@@ -21,7 +21,7 @@ const policyUsage = `Usage:
   fhirctl policy example NAME
       Print a shipped example policy. Names: %s.
 
-The gateway that enforces policies is not built yet.
+The gateway that enforces policies is a preview: never use it with PHI.
 `
 
 func policyHelp(errw io.Writer) error {

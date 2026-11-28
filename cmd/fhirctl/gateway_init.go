@@ -18,9 +18,8 @@ import (
 	"golang.org/x/term"
 )
 
-// Gateway setup commands. The gateway itself is not built yet; these
-// commands make the deployment ID and the keys it will trust, so policies can
-// be written, checked and signed now.
+// Gateway setup commands: they make the deployment ID and the keys the
+// gateway trusts, so policies can be written, checked and signed.
 
 const gatewayUsage = `Usage:
   fhirctl gateway init --deployment NAME [--dir DIR] [--passphrase-fd N]
@@ -29,16 +28,18 @@ const gatewayUsage = `Usage:
   fhirctl gateway keygen --person PERSON_ID [--out FILE] [--passphrase-fd N]
       Make a signing key for a binder, approver or revoker. Prints the key ID
       and public key to put under persons in the policy.
-  fhirctl gateway serve --stdio --dev ...
-      Serve the read-only agent tools over stdio. Preview, synthetic data
-      only; only --dev runs in this release (see gateway serve --help).
+  fhirctl gateway serve --socket | --stdio | --stdio --dev ...
+      Serve the read-only agent tools. --socket runs as the gateway user
+      under systemd or launchd; --stdio runs under the sudo launcher; --dev
+      is the one-user test mode (see gateway serve --help).
   fhirctl gateway bridge
       Run by the MCP client as the agent user. Connects stdio to the gateway
       socket. Takes no arguments. (Linux and macOS only.)
 
 The passphrase is read from the terminal, or from --passphrase-fd N
 (0 is standard input). Passphrases in the environment or on the command line
-are refused. The gateway is a preview: serve runs with --dev only, and must never be used with PHI.
+are refused. The gateway is a preview for synthetic or de-identified test
+data only, and must never be used with PHI.
 `
 
 func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
@@ -83,8 +84,7 @@ func cmdGateway(args []string, in io.Reader, out, errw io.Writer) error {
 	case "doctor":
 		return gatewayDoctor(args[1:], out, errw)
 	default:
-		fmt.Fprintf(errw, "fhirctl gateway %s is not available: it is not a gateway command. The gateway is a preview: serve runs with --dev only.\n\n%s", args[0], gatewayUsage)
-		fmt.Fprintf(errw, "fhirctl gateway %s is not available: only init, keygen and bridge exist so far. The gateway itself is not built yet.\n\n%s", args[0], gatewayUsage)
+		fmt.Fprintf(errw, "fhirctl gateway %s is not available: it is not a gateway command.\n\n%s", args[0], gatewayUsage)
 		return flag.ErrHelp
 	}
 }

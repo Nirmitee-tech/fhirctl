@@ -10,7 +10,10 @@ the one before it by a hash and signed with the audit key. The hash of every
 record is also written to a second store, which should be a file owned by a
 different OS user and marked append-only by the OS.
 
-Only one process writes the log: the inbox service (`inboxd`). Every gateway
+Only one process writes the log: the inbox service (`inboxd`), when it runs
+as the service (`fhirctl gateway inboxd` with no arguments, or with
+`--host host.json`). The log file, second store, audit key and log ID come
+from the `log` section of `host.json`. Every gateway
 session sends its record to `inboxd` over a Unix socket at
 `<state>/log/writer.sock` and waits for the answer before it returns any
 result. If `inboxd` does not answer within 2 seconds, the call fails with a
@@ -51,6 +54,16 @@ it, handle the log as PHI.
   decision; nothing is ever removed without these steps.
 
 ## What was tested, and how
+
+Since the gateway runs outside `--dev` (28 Nov 2026), the real writer has
+also run inside `inboxd` in the one-user end-to-end test, taking the records
+of real gateway sessions; `verify-log` then passed on that log and second
+store. That test found that the session's record fields did not match the
+writer's list of plain fields, so every call outside `--dev` would have failed
+with "could not record". The session now uses the writer's field names, and
+three count and reason fields (`returned`, `withheld`, `withheld_reason`)
+joined the plain list. List fields (`resource_ids`, `version_ids`,
+`param_names`) may be up to 48 KiB, since a search can return many ids.
 
 Tested on macOS with one OS user, using a fake OS view for user IDs and
 folder checks, and the real Unix socket peer check where the test user stands

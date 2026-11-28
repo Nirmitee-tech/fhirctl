@@ -1,12 +1,35 @@
-# Agent gateway: tool server over stdio (preview)
+# Agent gateway: the tool server (preview)
 
 **This is a preview. Do not use it with protected health information (PHI).** It is for synthetic data, or data de-identified under the HIPAA standard. Data that fhirctl has only masked or scrubbed does not count, because scrubbing is not de-identification.
 
-`fhirctl gateway serve --stdio --dev` lets an AI agent program read a narrow, masked view of one patient's FHIR record through the Model Context Protocol (MCP), over standard input and output.
+`fhirctl gateway serve` lets an agent program read a narrow, masked view of one patient's FHIR record through the Model Context Protocol (MCP).
 
 ## What runs today
 
-Only `--dev` runs. The parts that make the gateway safe for a real deployment are not built yet: the signed binding store, the revoke store, the inbox heartbeat, the single log writer with its hash chain and second store, and the startup checks on users, groups and file modes. Without `--dev` the command refuses and says so.
+The gateway now runs outside `--dev` on Linux and macOS, as a preview. It is still never for PHI, and macOS stays a preview on top of that. Three ways to run it:
+
+- `fhirctl gateway serve --socket`. systemd or launchd runs it as the gateway's own OS user. It listens on the gateway socket, and the agent's MCP client reaches it through `fhirctl gateway bridge`. Each connection is identified by the operating system (the socket's peer credentials), never by anything the client sends. Only the agent user named in the host settings is served.
+- `fhirctl gateway serve --stdio`. Run only through the sudo launcher rule, as the gateway user, with no other argument. The caller is the user sudo names in `SUDO_UID`, trusted only when the signed host-check record names the sudo launcher.
+- `fhirctl gateway serve --stdio --dev`. The one-user test mode, unchanged (below).
+
+Outside `--dev` the gateway reads `/etc/fhirctl/gateway.json` and `/etc/fhirctl/host.json`. `--socket` also takes `--config` and `--host`; `--stdio` takes nothing, so the agent cannot point it elsewhere. Before it serves anything it checks, and refuses to start if any check fails:
+
+- every host check that `fhirctl gateway doctor` runs: the signed host-check record, the users and the agent's groups, the protected files and the secrets (the upstream token, the audit key and the HMAC key among them), the same-host rule on macOS, container runtime access, and the probe that the upstream refuses a caller without credentials;
+- the policy's signature by the admin key;
+- the data attestation, which must name the upstream exactly;
+- that `inboxd` is running (its heartbeat is under 10 seconds old).
+
+A refused start prints the failed checks in plain words. As a service it exits with code 78 on Linux and 0 on macOS, which the shipped service units do not restart in a loop.
+
+Each session then reads, and never writes:
+
+- the binding folder, for the newest valid binding for this agent and this OS user;
+- the revoke store and its seen set, before every call;
+- the inboxd heartbeat, before every call.
+
+It writes nothing itself. Every log record goes to the one log writer that `inboxd` hosts, over a socket only the gateway user can open. The upstream is reached over https with the pinned CA or key from the host settings, or over the Unix socket for `reach: socket`, with the token from `upstream.tls.credential_file`. Redirects are not followed, so the token stays with the pinned server.
+
+The gateway fails closed: with no binding, a revoked binding, a heartbeat older than 10 seconds, or a log writer that does not answer within 2 seconds, the call returns a fixed refusal and no data. `initialize` and `tools/list` are still answered, so the client keeps the server and shows the refusal.
 
 In `--dev`:
 
@@ -50,4 +73,18 @@ Clients that open with `initialize` get 2025-11-25 or 2025-06-18; any other requ
 
 ## How it was tested
 
-Tested on macOS only, with fake parts: a fake operating system, a fake FHIR server, and stand-in binding, revoke, heartbeat and log parts. The binary tests run the real `fhirctl` against the test FHIR server. Nothing here was tested on Linux, with real separate users, or with any MCP client program. The Windows refusal was tested with a fake operating system; the Windows build was checked with `go vet` only.
+On one macOS machine with one OS user, on 28 Nov 2026. Nothing here was run on Linux, with real separate users, or with any MCP client program.
+
+- The full path outside `--dev` was run end to end as real processes: `inboxd` with the real log writer, `serve --socket`, the bridge, a signed binding and a full read from a TLS test FHIR server that requires a token; then a revoke, after which the next call was refused; a lift; and `inboxd` stopped, after which the next call was refused within 2 seconds. `verify-log` then checked the log against the second store. This run used a test-only build (tag `gatewayfake`) whose fake operating-system views stand in for the separate users: the test user appears as the agent user on the socket, as a member of both inbox groups, and as a different writer of inbox files, and the host checks read a made-up Linux host. The test checks with `go version -m` that a normal build carries no such tag. So this run proves the wiring between the parts, not that real separate users get the same answers from the operating system.
+- `serve --stdio` was run only as far as its refusals: no running inboxd, an `FHIRCTL_` variable, and `SUDO_UID` under the socket launcher. A full session through a real sudo rule has not been run. The sudo caller check itself is tested with fakes.
+- The parts were tested with fakes as before: a fake operating system, a fake FHIR server, and stand-in stores.
+- The multi-user tests of each part are in the `multiuser` CI job on Linux. It is marked non-blocking, and none of its results are claimed here until it has passed.
+- The Windows refusal was tested with a fake operating system; the Windows build was checked with `go vet` only.
+
+## For whoever builds this
+
+- Package `internal/gwrun` wires the parts: `Load` (config, host settings, signed policy, attestation), `Gate`, `Open` (host checks, HMAC key, upstream, stores, heartbeat), `Serve`, `ServeSocket`, `SudoIdentity`, and `OpenLogService`, which `gateway inboxd` uses to host the writer. `Seams` holds every operating-system view.
+- New host settings fields: `state_dir`, `policy_file` (its signature is `policy_file.sig`), `attestation_file`, `log.file`, `log.second_store`, `log.audit_key`, `log.hmac_key`, `log.log_id`, and `upstream.tls.credential_file`. The token, audit key and HMAC key are checked as secrets.
+- The fixed folder is `gwrun.ConfigDir`, `/etc/fhirctl` by default, set at build time with `-ldflags -X`.
+- Session log records use the log's own field names and HMAC format (`base_url`, `param_names`, `param_values_hmac`, `id_hmac`, `patient_ids_hmac`, `resource_ids`, `returned`, `withheld`). Before this change the session's field names were refused by the real writer; only the `--dev` file log had been used.
+- Test-only build: `go build -tags gatewayfake` with `FHIRCTL_GATEWAYFAKE` naming a folder that holds `gateway.json`, `host.json` and `fake.json`. See `cmd/fhirctl/gateway_seams_fake.go`. Never ship it.

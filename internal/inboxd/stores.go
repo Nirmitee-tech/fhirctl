@@ -39,6 +39,9 @@ type RevokeStore struct {
 	Config *signed.Config
 	Policy *policy.Policy
 	Log    LogSink
+	// ReadOnly is set for gateway sessions: they read the store and the
+	// seen set but never write either. Only inboxd adds to the seen set.
+	ReadOnly bool
 
 	mu      sync.Mutex
 	cache   map[string]*gwbind.Entry // content hash -> verified entry
@@ -82,9 +85,11 @@ func (r *RevokeStore) Entries(ctx context.Context) ([]gwbind.StoredEntry, error)
 			r.log(ctx, "revoke-entry-invalid", h)
 			continue
 		}
-		line := h + " " + base64.StdEncoding.EncodeToString(data) + "\n"
-		if err := r.OS.Append(r.Layout.Seen(), []byte(line), StoreFileMode); err != nil {
-			return nil, fmt.Errorf("revoke seen set cannot be written: %v", err)
+		if !r.ReadOnly {
+			line := h + " " + base64.StdEncoding.EncodeToString(data) + "\n"
+			if err := r.OS.Append(r.Layout.Seen(), []byte(line), StoreFileMode); err != nil {
+				return nil, fmt.Errorf("revoke seen set cannot be written: %v", err)
+			}
 		}
 		r.cache[h] = e
 	}
@@ -164,6 +169,13 @@ var ErrNoBinding = errors.New("no valid binding for this agent; ask a binder to 
 // Current implements gwcore.BindingStore. agent is the agent name in the
 // policy.
 func (b *BindingStore) Current(agent string) (gwcore.Binding, error) {
+	return b.CurrentFor(agent, "")
+}
+
+// CurrentFor is Current limited to bindings for one agent OS user (the
+// binding key on stdio is agent plus OS user). An empty osUser
+// matches every OS user.
+func (b *BindingStore) CurrentFor(agent, osUser string) (gwcore.Binding, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.raw == nil {
@@ -189,7 +201,7 @@ func (b *BindingStore) Current(agent string) (gwcore.Binding, error) {
 			b.raw[n] = d
 		}
 		// Verified at every call: expiry depends on the time.
-		if v, err := gwbind.VerifyBinding(data, b.Config, b.Policy, now); err == nil && v.Agent == agent {
+		if v, err := gwbind.VerifyBinding(data, b.Config, b.Policy, now); err == nil && v.Agent == agent && (osUser == "" || v.OSUser == osUser) {
 			valid = append(valid, v)
 		}
 	}

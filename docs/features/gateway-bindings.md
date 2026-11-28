@@ -49,7 +49,7 @@ The writing command prints one of:
 
 ## What this does not do
 
-- It does not create the users, groups or folders. The setup guide and `fhirctl gateway install` (not built yet) do that.
+- It does not create the users, groups or folders. The setup guide does that; `fhirctl gateway install` and `doctor` check them.
 - On macOS one member of an inbox group can make another member's pending binding, lift or reload be refused by hard-linking it, again and again. The refused writer sees the refusal; the remedy is to remove that member from the group. A revoke cannot be blocked this way.
 - If the inbox service stops, revokes dropped in the inbox wait until it restarts. Sessions refuse calls once the heartbeat is 10 seconds old.
 - A person with root, full sudo or the admin key can change anything.
@@ -60,5 +60,6 @@ The writing command prints one of:
 - Signed payload types: `fhirctl.binding.v1`, `fhirctl.attestation.v1`, `fhirctl.revoke.v1` with `kind` = `revoke`, `lift` or `reload`. Every envelope carries the deployment ID; the verifier refuses another type or deployment.
 - State layout under `--state DIR`: `inbox/bindings` and `inbox/revoke` (3770, groups `fhirctl-binders` and `fhirctl-revokers`), `inbox/rejected` (0700), `inbox/outcome-bindings` and `inbox/outcome-revoke` (0750), `inbox/.lock`, `bindings/` and `revoke-store/` (0700), `revoke-seen`, `inboxd.heartbeat`. `<state>` and `<state>/inbox` are 0711.
 - `inboxd.RevokeStore`, `inboxd.BindingStore` and `inboxd.HeartbeatFile` implement `gwcore.RevokeChecker`, `gwcore.BindingStore` and `gwcore.Heartbeat`. `RevokeStore` fails closed on any read error and keeps a seen set so a deleted entry stays in force.
-- inboxd hosts the log writer through its own `LogService` interface and logs through `LogSink`; it does not import the log package.
+- Gateway sessions use these stores read-only: `RevokeStore.ReadOnly` stops a session from writing the seen set, and `BindingStore.CurrentFor(agent, osUser)` returns only bindings for the caller's OS user. `inboxd` is the only writer of the seen set: with `Options.Seen` set it reads the store after every poll.
+- inboxd hosts the log writer through its own `LogService` interface and logs through `LogSink`; it does not import the log package. `cmd/fhirctl` passes it the real writer (`gwrun.OpenLogService`) when `gateway inboxd` runs as the service, with no arguments or with `--host`. The older form with `--policy` and `--state` handles the inboxes without the writer.
 - The highest binding serial seen across processes belongs in the shared counters store, which is not part of this work. `BindingStore` keeps it per process. A reload naming a binding key is exposed through `gwbind.ClearRequest` for the counters store to act on.

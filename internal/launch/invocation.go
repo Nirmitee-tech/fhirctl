@@ -7,7 +7,7 @@ import (
 
 // LauncherArgs is the fixed argument list the sudo launcher passes to the
 // gateway (R-V3).
-var LauncherArgs = []string{"gateway", "--stdio"}
+var LauncherArgs = []string{"gateway", "serve", "--stdio"}
 
 // neverThroughLauncher are arguments refused by name with their own message.
 var neverThroughLauncher = map[string]string{

@@ -1,6 +1,6 @@
 # Gateway install, doctor and host checks
 
-**The agent gateway is a preview. Do not use it with PHI (protected health information) or any other real patient data.** The gateway itself does not run yet. What ships here are the checks it will run before it starts, and two commands that run them now.
+**The agent gateway is a preview. Do not use it with PHI (protected health information) or any other real patient data.** These are the checks the gateway runs before it starts (see gateway-serve.md), and two commands that run them on their own.
 
 ## What the commands do
 
@@ -12,7 +12,7 @@ Runs every host check, including the ones that need root, such as reading the ag
 
 Runs the checks the gateway runs at start, without root and without starting anything. Each line says OK, WARN or FAIL. A FAIL line says what is wrong and how to fix it. The command exits with 1 when any check fails.
 
-`host.json` names the users, the launcher type, the protected and secret files, and how the gateway reaches the FHIR server. It is a separate file for now. It will move into the gateway config once the config gains these fields.
+`host.json` names the users, the launcher type, the protected and secret files, and how the gateway reaches the FHIR server. For the gateway to run outside `--dev` it also names the state folder, the signed policy, the data attestation, the log files and keys, and the file that holds the upstream token. The upstream token, the audit key and the HMAC key are checked as secrets owned by the gateway user. It is a separate file for now. It will move into the gateway config once the config gains these fields.
 
 ## What the checks look at
 
@@ -34,7 +34,8 @@ Runs the checks the gateway runs at start, without root and without starting any
 - Fast tests run every check against a made-up operating system. These prove what the checks decide for given inputs. They do not prove that a real system returns those inputs. Every sudo, group, ACL, socket and namespace case was tested only this way.
 - The upstream probe was tested against real TLS servers on this machine: refused, served, redirected, pinned and unpinned, and with client certificates required, requested or absent.
 - On macOS 26.5, run as an ordinary user on 28 Nov 2026, `doctor` ran against the real system with the existing `nobody` and `daemon` accounts: the group check passed for `nobody`, a plain http upstream failed, and an upstream at `localhost` failed the same-machine rule. That run showed that `dseditgroup` prints "Group not found." on standard error, and the check now reads it there.
-- Not tested yet: anything on Linux, RHEL or Ubuntu; install run as root on any system; and any test with real, separate agent and gateway users. Those tests are written (build tag `multiuser`) and have not been run.
+- The gateway and `inboxd` now run these checks at start. In the one-user end-to-end test they ran against a made-up Linux host, with a host-check record that `install` signed on that made-up host.
+- Not tested yet: anything on Linux, RHEL or Ubuntu; install run as root on any system; and any test with real, separate agent and gateway users. Those tests are written (build tag `multiuser`) and run in the non-blocking `multiuser` CI job; no result from that job is claimed here.
 
 ## Limits
 

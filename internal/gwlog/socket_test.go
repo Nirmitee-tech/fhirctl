@@ -59,7 +59,9 @@ func TestConcurrentClientsOneChain(t *testing.T) {
 		go func(s int) {
 			defer wg.Done()
 			c := &Client{Socket: sock}
-			for i := 0; i < 50; i++ {
+			// 4 clients x 20 records: enough to interleave on the one chain.
+			// Each record costs two fsyncs, which are slow on macOS.
+			for i := 0; i < 20; i++ {
 				if err := c.Append(context.Background(), rec(fmt.Sprintf("agent-%d", s%2), "fhir_read", nil)); err != nil {
 					t.Error(err)
 					return
@@ -69,11 +71,11 @@ func TestConcurrentClientsOneChain(t *testing.T) {
 	}
 	wg.Wait()
 	res, err := r.verify()
-	if err != nil || res.Records != 200 || res.StoreLast != 200 {
+	if err != nil || res.Records != 80 || res.StoreLast != 80 {
 		t.Fatalf("%+v %v", res, err)
 	}
 	b, _ := os.ReadFile(r.store)
-	if n := strings.Count(string(b), "\n"); n != 200 {
+	if n := strings.Count(string(b), "\n"); n != 80 {
 		t.Fatalf("second store has %d lines", n)
 	}
 }

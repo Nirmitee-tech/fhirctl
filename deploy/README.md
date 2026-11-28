@@ -3,8 +3,8 @@
 The gateway is a preview. Do not use it with patient data (PHI).
 
 These files are templates. `fhirctl gateway install` is meant to fill them in
-and write them; it is not built yet. Until then they show what the services
-will look like and are checked by a unit test for their text only.
+and write them; it does not do that yet. Until it does, an admin fills in the
+placeholders by hand. They are checked by a unit test for their text only.
 
 | File | Where install writes it | What it runs |
 |---|---|---|
@@ -26,8 +26,12 @@ What each service does:
   clean exit (code 0) on macOS. Whether systemd and launchd behave this way on
   real machines is not yet measured.
 
-The command the gateway service runs (`fhirctl gateway --socket`) does not
-exist yet. It is added when the gateway core is wired together.
+The gateway service runs `fhirctl gateway serve --socket` and the inbox
+service runs `fhirctl gateway inboxd`. Both take no other argument and read
+`/etc/fhirctl/gateway.json` and `/etc/fhirctl/host.json`. Start `inboxd`
+first: the gateway refuses to start without its heartbeat, and `inboxd`
+also hosts the one log writer every gateway session writes through. Neither
+unit has been run under systemd or launchd yet.
 
 The agent side runs `fhirctl gateway bridge` by absolute path from the MCP
 client config. The bridge connects to the socket path built into the binary,

@@ -2,8 +2,8 @@
 # Template: `fhirctl gateway install` fills @FHIRCTL@ (absolute path of the
 # root-owned binary) and @GATEWAY_USER@, writes this file, and records its
 # hash in the host-check record. A unit changed after install stops startup.
-# The command that serves MCP on the socket is wired when the gateway core
-# lands; until then this unit is a template only.
+# The service reads /etc/fhirctl/gateway.json and /etc/fhirctl/host.json and
+# refuses to start (exit 78, not restarted) when a startup check fails.
 [Unit]
 Description=fhirctl agent gateway (socket launcher, preview)
 After=network-online.target fhirctl-inboxd.service
@@ -13,7 +13,7 @@ Wants=fhirctl-inboxd.service
 Type=simple
 User=@GATEWAY_USER@
 Group=@GATEWAY_USER@
-ExecStart=@FHIRCTL@ gateway --socket
+ExecStart=@FHIRCTL@ gateway serve --socket
 WorkingDirectory=/
 UMask=0077
 RuntimeDirectory=fhirctl

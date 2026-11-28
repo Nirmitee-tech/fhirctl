@@ -37,6 +37,23 @@ type Settings struct {
 	SecretEnv            []string    `json:"secret_env,omitempty"`         // always refused (R-V46 rule 6)
 	ContainerSockets     []string    `json:"container_sockets,omitempty"`
 	Upstream             Upstream    `json:"upstream"`
+	// Files the gateway reads when it serves outside --dev. They are
+	// optional here so doctor and install work before they exist; the serve
+	// and inboxd commands require them.
+	StateDir        string      `json:"state_dir,omitempty"`
+	PolicyFile      string      `json:"policy_file,omitempty"`      // the signature is PolicyFile + ".sig"
+	AttestationFile string      `json:"attestation_file,omitempty"` // from fhirctl gateway attest
+	Log             LogSettings `json:"log,omitempty"`
+}
+
+// LogSettings name the files of the signed log. Only inboxd opens the log,
+// the second store and the audit key; sessions read only the HMAC key.
+type LogSettings struct {
+	File        string `json:"file,omitempty"`
+	SecondStore string `json:"second_store,omitempty"`
+	AuditKey    string `json:"audit_key,omitempty"` // hex Ed25519 private key, a secret
+	HMACKey     string `json:"hmac_key,omitempty"`  // hex HMAC key, a secret
+	LogID       string `json:"log_id,omitempty"`    // default "default"
 }
 
 // Reasoned is a value with the admin's reason for it.
@@ -68,15 +85,19 @@ type Upstream struct {
 
 // UpstreamTLS holds the pin and the client certificate.
 type UpstreamTLS struct {
-	CAFile        string   `json:"ca_file,omitempty"`
-	CASHA256      string   `json:"ca_sha256,omitempty"`
-	SPKISHA256    []string `json:"spki_sha256,omitempty"`
-	ClientCert    string   `json:"client_cert,omitempty"`
-	ClientKey     string   `json:"client_key,omitempty"`
-	ClientCAFile  string   `json:"client_ca_file,omitempty"` // the CA that issues gateway client certificates
-	LocalKeyFiles []string `json:"local_key_files,omitempty"`
-	KeysOffHost   bool     `json:"keys_off_host,omitempty"`
-	KeyOwner      string   `json:"key_owner,omitempty"`
+	CAFile       string   `json:"ca_file,omitempty"`
+	CASHA256     string   `json:"ca_sha256,omitempty"`
+	SPKISHA256   []string `json:"spki_sha256,omitempty"`
+	ClientCert   string   `json:"client_cert,omitempty"`
+	ClientKey    string   `json:"client_key,omitempty"`
+	ClientCAFile string   `json:"client_ca_file,omitempty"` // the CA that issues gateway client certificates
+	// CredentialFile holds the bearer token the gateway sends upstream. It
+	// is a secret owned by the gateway user and never read from the
+	// environment.
+	CredentialFile string   `json:"credential_file,omitempty"`
+	LocalKeyFiles  []string `json:"local_key_files,omitempty"`
+	KeysOffHost    bool     `json:"keys_off_host,omitempty"`
+	KeyOwner       string   `json:"key_owner,omitempty"`
 }
 
 // PortNote is a port with the admin's reason.
@@ -136,6 +157,11 @@ func (s *Settings) validate() error {
 	for _, c := range s.Upstream.ContainerRanges {
 		if _, _, err := net.ParseCIDR(c); err != nil {
 			return bad("container_ranges entry %q is not a CIDR range", c)
+		}
+	}
+	for _, p := range []string{s.StateDir, s.PolicyFile, s.AttestationFile, s.Log.File, s.Log.SecondStore, s.Log.AuditKey, s.Log.HMACKey, s.Upstream.TLS.CredentialFile} {
+		if p != "" && !filepath.IsAbs(p) {
+			return bad("%s must be an absolute path", p)
 		}
 	}
 	u := s.Upstream

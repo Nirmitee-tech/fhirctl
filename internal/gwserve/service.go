@@ -20,9 +20,6 @@ package gwserve
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +32,7 @@ import (
 
 	"github.com/Nirmitee-tech/fhirctl/internal/fhir"
 	"github.com/Nirmitee-tech/fhirctl/internal/gwcore"
+	"github.com/Nirmitee-tech/fhirctl/internal/gwlog"
 	"github.com/Nirmitee-tech/fhirctl/internal/mask"
 	"github.com/Nirmitee-tech/fhirctl/internal/mcp"
 	"github.com/Nirmitee-tech/fhirctl/internal/policy"
@@ -118,8 +116,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if cfg.ByteCap == 0 {
 		cfg.ByteCap = DefaultByteCap
 	}
-	sum := sha256.Sum256(cfg.HMACKey)
-	return &Service{cfg: cfg, agent: a, caller: caller, keyID: hex.EncodeToString(sum[:8])}, nil
+	return &Service{cfg: cfg, agent: a, caller: caller, keyID: gwlog.HMACKeyID(cfg.HMACKey)}, nil
 }
 
 // Tools returns the fixed tools.
@@ -157,7 +154,7 @@ func (s *Service) Call(ctx context.Context, name string, args json.RawMessage) m
 	rec.Fields = out.fields
 	rec.Fields["policy_hash"] = s.cfg.PolicyHash
 	rec.Fields["hmac_key_id"] = s.keyID
-	rec.Fields["upstream"] = s.cfg.UpstreamBase
+	rec.Fields["base_url"] = s.cfg.UpstreamBase
 	rec.Fields["launcher"] = s.caller.Launcher
 	if s.cfg.Dev {
 		rec.Fields["dev"] = "signatures prove nothing in --dev"
@@ -172,12 +169,14 @@ func (s *Service) call(ctx context.Context, name string, args json.RawMessage, n
 	if age, err := s.cfg.Heartbeat.Age(); err != nil || age > s.cfg.MaxHeartbeat {
 		return refused(MsgInbox, "heartbeat-stale")
 	}
-	b, err := s.cfg.Bindings.Current(s.caller.Username)
+	// Bindings and revokes name the agent as the policy does; the caller's
+	// OS user is checked by the binding store the session was given.
+	b, err := s.cfg.Bindings.Current(s.cfg.Agent)
 	if err != nil || len(b.PatientRefs) == 0 || (!b.NotAfter.IsZero() && now.After(b.NotAfter)) {
 		return refused(MsgNoBinding, "no-binding")
 	}
 	rec.Person, rec.BindingID = b.Person, b.ID
-	revoked, err := s.cfg.Revoke.Revoked(s.caller.Username, b.ID)
+	revoked, err := s.cfg.Revoke.Revoked(s.cfg.Agent, b.ID)
 	if err != nil || revoked {
 		return refused(MsgRevoked, "revoked")
 	}
@@ -238,13 +237,9 @@ func (s *Service) take(now time.Time) bool {
 }
 
 // hash is the keyed HMAC of a value, bound to the upstream base (R-V38).
-func (s *Service) hash(v string) string {
-	m := hmac.New(sha256.New, s.cfg.HMACKey)
-	m.Write([]byte(s.cfg.UpstreamBase))
-	m.Write([]byte{0})
-	m.Write([]byte(v))
-	return hex.EncodeToString(m.Sum(nil))
-}
+// hash is the keyed hash the log keeps in place of a patient id or a
+// parameter value, in the log's own format, so the access report finds it.
+func (s *Service) hash(v string) string { return gwlog.HMAC(s.cfg.HMACKey, s.cfg.UpstreamBase, v) }
 
 var (
 	typeRe = regexp.MustCompile(`^[A-Z][A-Za-z]{0,63}$`)
@@ -272,11 +267,11 @@ func (s *Service) read(ctx context.Context, raw json.RawMessage, c *compartment)
 		return refused(MsgArgs, "arguments")
 	}
 	t, id := *a.ResourceType, *a.ID
-	f := map[string]string{"resource_type": t, "params": "id"}
+	f := map[string]string{"resource_type": t, "param_names": "id"}
 	if personTypes[t] {
-		f["id"] = s.hash(id)
+		f["id_hmac"] = s.hash(id)
 	} else {
-		f["id"] = id
+		f["resource_ids"] = t + "/" + id
 	}
 	if err := s.agent.CheckRead(t); err != nil {
 		o := refused(MsgType, "type")
@@ -383,8 +378,10 @@ func (s *Service) paramFields(f map[string]string, params []policy.Param) {
 		names = append(names, p.Name)
 		values = append(values, s.hash(p.Value))
 	}
-	f["params"] = strings.Join(names, ",")
-	f["param_values"] = strings.Join(values, ",")
+	f["param_names"] = strings.Join(names, ",")
+	if len(values) > 0 {
+		f["param_values_hmac"] = strings.Join(values, ",")
+	}
 }
 
 // patientScope reports whether the search names a patient through a patient
@@ -519,14 +516,14 @@ func (s *Service) count(ctx context.Context, raw json.RawMessage, c *compartment
 // -total"; total == -1 means "count the resources".
 func (s *Service) envelope(kept []item, f map[string]string, total int) outcome {
 	resources := make([]json.RawMessage, 0, len(kept))
-	var versions, ids []string
+	var versions, ids, persons []string
 	for _, r := range kept {
 		resources = append(resources, r.body)
 		if r.version != "" {
 			versions = append(versions, r.version)
 		}
 		if personTypes[r.typ] {
-			ids = append(ids, r.typ+"/"+s.hash(r.id))
+			persons = append(persons, s.hash(r.id))
 		} else {
 			ids = append(ids, r.typ+"/"+r.id)
 		}
@@ -546,7 +543,10 @@ func (s *Service) envelope(kept []item, f map[string]string, total int) outcome 
 		f["version_ids"] = strings.Join(versions, ",")
 	}
 	if len(ids) > 0 {
-		f["ids"] = strings.Join(ids, ",")
+		f["resource_ids"] = strings.Join(ids, ",")
+	}
+	if len(persons) > 0 {
+		f["patient_ids_hmac"] = strings.Join(persons, ",")
 	}
 	return outcome{result: mcp.Result{Text: string(b), Structured: b}, decision: "allowed", fields: f}
 }

@@ -72,4 +72,22 @@ func TestDeployTemplates(t *testing.T) {
 			}
 		}
 	}
+	// The units run the real command names: the socket service runs
+	// `gateway serve --socket` and the inbox service `gateway inboxd`, with
+	// nothing else on the line.
+	want := map[string]string{
+		"fhirctl-gateway.service":                       "ExecStart=@FHIRCTL@ gateway serve --socket\n",
+		"fhirctl-inboxd.service":                        "ExecStart=@FHIRCTL@ gateway inboxd\n",
+		"io.github.nirmitee-tech.fhirctl.gateway.plist": "<string>@FHIRCTL@</string>\n\t\t<string>gateway</string>\n\t\t<string>serve</string>\n\t\t<string>--socket</string>\n\t</array>",
+		"io.github.nirmitee-tech.fhirctl.inboxd.plist":  "<string>@FHIRCTL@</string>\n\t\t<string>gateway</string>\n\t\t<string>inboxd</string>\n\t</array>",
+	}
+	for _, p := range append(units, plists...) {
+		b, _ := os.ReadFile(p)
+		if w := want[filepath.Base(p)]; w == "" || !strings.Contains(string(b), w) {
+			t.Errorf("%s does not run the expected command %q", p, w)
+		}
+	}
+	if strings.Join(LauncherArgs, " ") != "gateway serve --stdio" {
+		t.Errorf("launcher arguments %q", LauncherArgs)
+	}
 }
