@@ -32,7 +32,11 @@ func TestMultiuserAgentCannotWriteLog(t *testing.T) {
 		t.Fatal("the agent's record reached the log")
 	}
 	// Open the folder and the socket to everyone: the peer check still refuses.
-	os.Chmod(filepath.Dir(sock), 0o755)
+	// Every folder up to the test root must open too, or the file mode
+	// stops the agent before the peer check runs (seen on Linux CI).
+	for d := filepath.Dir(sock); d != "/" && d != os.TempDir() && d != filepath.Dir(os.TempDir()); d = filepath.Dir(d) {
+		os.Chmod(d, 0o755)
+	}
 	os.Chmod(sock, 0o777)
 	out, _ = exec.Command("sudo", "-n", "-u", agent, "/bin/sh", "-c",
 		`printf '{"op":"append","record":{"Tool":"t","Decision":"allowed"}}\n' | nc -U `+sock).CombinedOutput()

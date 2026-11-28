@@ -80,7 +80,13 @@ func TestMultiuserAgentGroups(t *testing.T) {
 // can read fails; with 0600 in a closed folder both pass.
 func TestMultiuserPaths(t *testing.T) {
 	s := muSettings(t)
-	dir := t.TempDir()
+	// Not t.TempDir: /tmp is writable by everyone, so every path under it
+	// fails the swap check, which is correct. Use a root-owned folder instead.
+	dir, err := os.MkdirTemp("/var/lib", "fhirctl-mu-paths-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	sh(t, "/bin/chmod", "0755", dir)
 	cfg := filepath.Join(dir, "policy.json")
 	if err := os.WriteFile(cfg, []byte("{}"), 0o644); err != nil {
@@ -114,7 +120,17 @@ func TestMultiuserSudoRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := launcherProblems(l, s); len(p) != 0 {
+	p := launcherProblems(l, s)
+	// The CI job gives the agent a sudo launcher rule for the launch tests.
+	// With the socket launcher configured, that rule must be reported; with
+	// no rule, nothing is reported.
+	if len(l.Rules) > 0 {
+		if len(p) == 0 || !strings.Contains(strings.Join(p, "|"), "must hold none") {
+			t.Fatalf("a sudo rule for the agent was not reported: %v", p)
+		}
+		return
+	}
+	if len(p) != 0 {
 		t.Fatal(p)
 	}
 }
