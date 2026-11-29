@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// socketRoute is R-V53 for reach socket (Linux only in M3): check 1, the
+// socketRoute is for reach socket (Linux only in M3): check 1, the
 // socket folder is closed to the agent user, and check 2, no host TCP port
 // answers as a FHIR server. Check 3 (the listener's namespace, read as root
 // through SO_PEERCRED and /proc) is not built yet; see the feature doc.
@@ -50,7 +50,7 @@ func (e *env) socketRoute(ls []listener) (problems, warnings []string) {
 	return problems, warnings
 }
 
-// bridgeRecheck is R-V55 test 4: the gateway user connects to each bridge
+// bridgeRecheck: the gateway user connects to each bridge
 // address and port that install recorded. A connect the gateway user can
 // make is treated as one the agent user can make.
 func (e *env) bridgeRecheck() (problems []string) {
@@ -97,7 +97,7 @@ func (e *env) onHostLinux() string {
 	return ""
 }
 
-// onHostKeys is the Linux on-host rule of R-V53: an upstream on this host
+// onHostKeys is the Linux on-host rule of: an upstream on this host
 // must be pinned by its leaf key and must list its TLS private keys so they
 // can be checked as secrets.
 func (e *env) onHostKeys() (problems, warnings []string) {

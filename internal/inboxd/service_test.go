@@ -127,10 +127,10 @@ func (e *env) stores() (*RevokeStore, *BindingStore) {
 		&BindingStore{OS: e.os, Layout: e.l, Config: e.fx.Config, Policy: e.fx.Policy}
 }
 
-// T76 through the inbox: binder X naming X is copied and the session sees
+// through the inbox: binder X naming X is copied and the session sees
 // it with signer X; an admin binding on behalf of Z is copied and wins by
 // serial; a binding by X naming Y never reaches the folder.
-func TestT76BindingThroughInbox(t *testing.T) {
+func TestBindingThroughInbox(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	good := e.binding(e.fx.Person("binder-x"), "binder-x", "p1")
@@ -147,7 +147,7 @@ func TestT76BindingThroughInbox(t *testing.T) {
 	if err != nil || b.Signer != "binder-x" || b.Person != "binder-x" || b.PatientRefs[0] != "Patient/p1" {
 		t.Fatalf("%+v %v", b, err)
 	}
-	// Admin on behalf of clinician-z, signed later: replaces the first (R-V48).
+	// Admin on behalf of clinician-z, signed later: replaces the first.
 	e.os.advance(time.Second)
 	onb := e.binding(e.fx.AdminSigner(), "clinician-z", "p7")
 	e.os.put(path.Join(e.l.Bindings(), "b.json"), onb, 0o640, adminUID)
@@ -167,14 +167,14 @@ func TestT76BindingThroughInbox(t *testing.T) {
 	if _, err := bs.Current("agent-2"); !errors.Is(err, ErrNoBinding) {
 		t.Fatal(err)
 	}
-	// The same file dropped again is a duplicate (T97: each valid file copied once).
+	// The same file dropped again is a duplicate.
 	e.os.put(path.Join(e.l.Bindings(), "d.json"), good, 0o640, binderUID)
 	e.poll()
 	if e.outcome(false, "d.json") != OutcomeDuplicate || e.svc.Copied != 2 || e.svc.Duplicates != 1 {
 		t.Fatalf("%q copied=%d dup=%d", e.outcome(false, "d.json"), e.svc.Copied, e.svc.Duplicates)
 	}
 	// After the admin binding expires the older one is not revived for this
-	// process: it already used a higher serial (R-V11).
+	// process: it already used a higher serial.
 	e.os.advance(2 * time.Hour)
 	if _, err := bs.Current("agent-1"); !errors.Is(err, ErrNoBinding) {
 		t.Fatal(err)
@@ -185,8 +185,8 @@ func TestT76BindingThroughInbox(t *testing.T) {
 	}
 }
 
-// T97, the fake-OS parts.
-func TestT97InboxRules(t *testing.T) {
+// , the fake-OS parts.
+func TestInboxRules(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	b := e.l.Bindings()
@@ -274,7 +274,7 @@ func TestT97InboxRules(t *testing.T) {
 	}
 }
 
-// R-P17 and T97 (final): a hard-linked revoke still applies and every name
+// a hard-linked revoke still applies and every name
 // for it goes; a hard-linked lift and a hard-linked binding are refused
 // extra-link.
 func TestP17HardLinks(t *testing.T) {
@@ -321,11 +321,11 @@ func TestP17HardLinks(t *testing.T) {
 	}
 }
 
-// T83 (fake-OS parts): two revokers in the same millisecond both apply; a
+// two revokers in the same millisecond both apply; a
 // deleted store entry stays in force and is logged; a lift by the admin
 // lifts; a lift dropped again later is a duplicate; reload reaches the
-// store. T43: an unreadable store fails closed.
-func TestT83RevokeStore(t *testing.T) {
+// store.: an unreadable store fails closed.
+func TestRevokeStore(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	rv := e.l.Revoke()
@@ -383,7 +383,7 @@ func TestT83RevokeStore(t *testing.T) {
 	if e.outcome(true, "badlift.json") != ReasonSigner {
 		t.Fatalf("%q", e.outcome(true, "badlift.json"))
 	}
-	// T43: an unreadable revoke store fails closed.
+	// an unreadable revoke store fails closed.
 	e.os.failNames[e.l.RevokeStore()] = true
 	if r, err := rs.Revoked("agent-2", ""); !r || err == nil {
 		t.Fatal("unreadable store did not fail closed")
@@ -425,8 +425,8 @@ func TestT83RevokeStore(t *testing.T) {
 }
 
 // Writers over the per-writer cap are moved unread; other writers keep
-// flowing, and a revoke is handled in the same poll (T97 flood).
-func TestT97FloodAndCaps(t *testing.T) {
+// flowing, and a revoke is handled in the same poll.
+func TestFloodAndCaps(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	rv := e.l.Revoke()
@@ -476,7 +476,7 @@ func TestStartChecks(t *testing.T) {
 		{"not a dir", func(f *fakeOS, l Layout) { f.ents[l.Rejected()].mode = 0o600 }, "is not a folder"},
 		{"missing", func(f *fakeOS, l Layout) { delete(f.ents, l.Outcome(true)) }, "Create it"},
 		{"no group", func(f *fakeOS, l Layout) { delete(f.groups, GroupRevokers) }, "does not exist"},
-		// T97: an inboxd started before the gateway user joined the groups.
+		// an inboxd started before the gateway user joined the groups.
 		{"process lacks group", func(f *fakeOS, l Layout) { delete(f.procGIDs, 501) }, "does not hold the inbox groups"},
 	}
 	for _, c := range cases {
@@ -489,7 +489,7 @@ func TestStartChecks(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}
-	// T97: a second inboxd exits while the first holds the lock.
+	// a second inboxd exits while the first holds the lock.
 	e := newEnv(t)
 	second := New(Options{OS: e.os, Layout: e.l, Config: e.fx.Config, Policy: e.fx.Policy})
 	if err := second.Start(); err == nil || !strings.Contains(err.Error(), "Only one") {
@@ -535,9 +535,9 @@ func TestDevAcceptsOwnFiles(t *testing.T) {
 	}
 }
 
-// T103 (fake-OS parts): heartbeat 9 s old is fresh, 11 s old is stale, a
+// heartbeat 9 s old is fresh, 11 s old is stale, a
 // missing one is stale.
-func TestT103Heartbeat(t *testing.T) {
+func TestHeartbeat(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	h := &HeartbeatFile{OS: e.os, Layout: e.l}

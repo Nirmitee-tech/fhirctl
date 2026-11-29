@@ -9,7 +9,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/launch"
 )
 
-// refuseGatewayOn prints the R-P2 refusal and returns flag.ErrHelp (exit 2)
+// refuseGatewayOn prints the refusal and returns flag.ErrHelp (exit 2)
 // when the gateway subcommand sub must not run on goos.
 func refuseGatewayOn(goos, sub string, errw io.Writer) error {
 	if err := launch.RefuseOn(goos, sub); err != nil {

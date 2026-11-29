@@ -14,7 +14,7 @@ import (
 // gateway user from /, keep core files off, restart after a crash but not
 // after a failed start check, and never pass --dev or --config. This checks
 // the text only; whether systemd and launchd start them as the gateway user
-// is setup trial row S1.
+// is part of the setup trial.
 func TestDeployTemplates(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the gateway runs only on Linux and macOS; Windows refuses it")

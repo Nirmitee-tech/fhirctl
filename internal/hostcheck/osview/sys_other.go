@@ -8,7 +8,7 @@ import (
 )
 
 // On other systems owners, link counts and change times are not read. The
-// gateway refuses to run there (R-P2), so these values are never trusted.
+// gateway refuses to run there, so these values are never trusted.
 func fillSys(fs.FileInfo, *FileInfo) {}
 
 func getxattr(string, string) ([]byte, error) {

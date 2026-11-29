@@ -15,15 +15,14 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/signed"
 )
 
-// MaxBindingLife is the longest a binding may last (R-V4: default and
-// maximum 8 hours).
+// MaxBindingLife is the longest a binding may last.
 const MaxBindingLife = 8 * time.Hour
 
 // MaxSerialAhead is how far a binding serial may be ahead of the verifier's
-// clock (R-V11).
+// clock.
 const MaxSerialAhead = 5 * time.Minute
 
-// Binding is the payload of a fhirctl.binding.v1 file (R-V4).
+// Binding is the payload of a fhirctl.binding.v1 file.
 type Binding struct {
 	ID          string    `json:"binding_id"`
 	Agent       string    `json:"agent"`   // agent name in the policy
@@ -33,11 +32,11 @@ type Binding struct {
 	SignerKeyID string    `json:"signer_key_id"`
 	OnBehalf    bool      `json:"on_behalf"`
 	Patients    []string  `json:"patients"`
-	Serial      int64     `json:"serial"` // signing time in Unix milliseconds (R-V11)
+	Serial      int64     `json:"serial"` // signing time in Unix milliseconds
 	NotAfter    time.Time `json:"not_after"`
 }
 
-// Key is the R-V48 binding key on stdio: agent plus OS user.
+// Key is the binding key on stdio: agent plus OS user.
 func (b *Binding) Key() string { return b.Agent + "/" + b.OSUser }
 
 // Core converts a verified binding to the shared gateway type.
@@ -134,7 +133,7 @@ func checkBinding(b *Binding, cfg *signed.Config, pol *policy.Policy, byAdmin bo
 		}
 		return nil
 	}
-	// A binder signs only for themselves (R-V4).
+	// A binder signs only for themselves.
 	if b.OnBehalf {
 		return fmt.Errorf("%w: only the admin key signs on behalf of someone", ErrSigner)
 	}
@@ -164,10 +163,10 @@ func validID(s string) bool {
 	return true
 }
 
-// VerifyBinding checks a binding file: type and deployment (R-V49), a key
+// VerifyBinding checks a binding file: type and deployment, a key
 // that is the admin key or a listed key of one of the agent's binders, the
-// signer rules of R-V4, the expiry, and that the serial is not more than
-// five minutes ahead of now (R-V11). The "higher than the highest seen"
+// signer rules, the expiry, and that the serial is not more than
+// five minutes ahead of now. The "higher than the highest seen"
 // rule needs the caller's memory; see Newest.
 func VerifyBinding(data []byte, cfg *signed.Config, pol *policy.Policy, now time.Time) (*Binding, error) {
 	keys := []string{cfg.AdminKeySHA256}
@@ -202,9 +201,9 @@ func VerifyBinding(data []byte, cfg *signed.Config, pol *policy.Policy, now time
 }
 
 // Newest picks the active binding for one key from verified bindings: the
-// one with the highest serial (R-V48). Patient sets are never merged. A
+// one with the highest serial. Patient sets are never merged. A
 // binding whose serial is not above highestSeen is refused, so an older
-// signed binding put back cannot win (R-V11). It returns nil when none
+// signed binding put back cannot win. It returns nil when none
 // qualifies.
 func Newest(bs []*Binding, key string, highestSeen int64) *Binding {
 	var best *Binding

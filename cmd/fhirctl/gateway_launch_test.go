@@ -12,7 +12,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/launch"
 )
 
-// T60 (logic, every platform): the Windows refusal prints the R-P2 message
+// the Windows refusal prints the message
 // and exits 2; init and keygen are not refused.
 func TestRefuseGatewayOnWindows(t *testing.T) {
 	t.Parallel()
@@ -32,7 +32,7 @@ func TestRefuseGatewayOnWindows(t *testing.T) {
 	}
 }
 
-// T39a (in-process): the bridge with any argument exits 2 and writes nothing
+// the bridge with any argument exits 2 and writes nothing
 // to stdout.
 func TestGatewayBridgeArgs(t *testing.T) {
 	t.Parallel()
@@ -49,8 +49,8 @@ func TestGatewayBridgeArgs(t *testing.T) {
 }
 
 // Binary tests: the real fhirctl. On Windows every gateway mode exits 2 with
-// the R-P2 message and other commands still run (T60). Elsewhere the bridge
-// refuses arguments (T39a) and, with no service at the fixed socket path,
+// the message and other commands still run. Elsewhere the bridge
+// refuses arguments and, with no service at the fixed socket path,
 // exits 1 with a plain reason on stderr and nothing on stdout.
 func TestBinaryGatewayLaunch(t *testing.T) {
 	t.Parallel()

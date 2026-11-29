@@ -12,7 +12,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/hostcheck/osview"
 )
 
-// R-V46: protected paths and secrets. Both walks use the agent user's group
+// protected paths and secrets. Both walks use the agent user's group
 // list from the OS membership call (never /etc/group). What they prove: what
 // modes, owners and ACLs say at the moment of the check. They do not cover
 // root, full sudo, backups, or a secret held in another process's memory.
@@ -199,7 +199,7 @@ func components(p string) []string {
 	return out
 }
 
-// writeProtected checks one R-V46 write-protected path. owners are the user
+// writeProtected checks one write-protected path. owners are the user
 // IDs allowed to own each component (root is always allowed). A symlink
 // passes only when root owns it and its target passes. It returns the
 // problems found, each naming the path and the fix.
@@ -244,7 +244,7 @@ func (e *env) writeProtectedDepth(p string, owners map[int]bool, depth int) []st
 	return nil
 }
 
-// secret checks one R-V46 secret file that owner must own and the agent user
+// secret checks one secret file that owner must own and the agent user
 // must not be able to read.
 func (e *env) secret(p string, owner int, what string) []string {
 	if !path.IsAbs(p) {

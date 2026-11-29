@@ -121,7 +121,7 @@ func writeSynced(path string, data []byte, perm fs.FileMode) error {
 	}
 	_, err = f.Write(data)
 	if err == nil {
-		err = f.Chmod(perm) // explicit: umask 077 would leave 0600 (macOS trial row S3)
+		err = f.Chmod(perm) // explicit: umask 077 would leave 0600 (measured on macOS, 28 Nov 2026)
 	}
 	if err == nil {
 		err = f.Sync()
@@ -199,7 +199,7 @@ func (r *Real) GroupID(group string) (int, error) {
 	return strconv.Atoi(g.Gid)
 }
 
-// IsMember asks the OS membership call, never /etc/group (R-N1).
+// IsMember asks the OS membership call, never /etc/group.
 func (r *Real) IsMember(uid int, group string) (bool, error) {
 	u, err := user.LookupId(strconv.Itoa(uid))
 	if err != nil {

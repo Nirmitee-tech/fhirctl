@@ -79,7 +79,7 @@ func FuzzParseSettings(f *testing.F) {
 	})
 }
 
-// T91, T98 and R-V42 at the checker level: secrets named through the
+// at the checker level: secrets named through the
 // environment, person keys, the mTLS key, the pinned CA owner, data files.
 func TestCheckerFileRules(t *testing.T) {
 	t.Parallel()

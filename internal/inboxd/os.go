@@ -1,5 +1,4 @@
-// Package inboxd is the inbox service of the agent gateway (R-V54, R-V56,
-// R-P10, R-P11, R-P17). It moves signed bindings and revoke entries that
+// Package inboxd is the inbox service of the agent gateway. It moves signed bindings and revoke entries that
 // binders and revokers drop in two group-writable inbox folders into the
 // protected binding folder and revoke store, writes a heartbeat after each
 // poll, and gives sessions read-only views of those stores (the
@@ -32,7 +31,7 @@ type Stat struct {
 var ErrExist = fs.ErrExist
 
 // ErrUnsupported is returned by every OS call on a platform without the
-// checks the service depends on (Windows, R-P2).
+// checks the service depends on (Windows).
 var ErrUnsupported = errors.New("fhirctl gateway is not supported on Windows in this release. Its safety checks depend on file ownership and caller identity checks that are not built for Windows yet. Run the gateway on Linux or macOS. Other fhirctl commands work on Windows.")
 
 // OS is the operating-system seam.
@@ -43,7 +42,7 @@ type OS interface {
 	Lstat(path string) (Stat, error)
 	// OpenRead opens path with O_RDONLY|O_NOFOLLOW|O_NONBLOCK, stats the
 	// open handle, and reads at most limit+1 bytes when it is a regular
-	// file. It never creates or writes the file (R-P10).
+	// file. It never creates or writes the file.
 	OpenRead(path string, limit int64) (Stat, []byte, error)
 	// Rename moves an entry.
 	Rename(from, to string) error
@@ -61,7 +60,7 @@ type OS interface {
 	// GroupID returns the numeric ID of a named group.
 	GroupID(group string) (int, error)
 	// IsMember reports whether user uid is a member of group, by the OS
-	// membership call (R-N1): dseditgroup on macOS, id -G on Linux.
+	// membership call: dseditgroup on macOS, id -G on Linux.
 	IsMember(uid int, group string) (bool, error)
 	// ProcessHasGroup reports whether this process holds gid (getgroups).
 	ProcessHasGroup(gid int) (bool, error)
@@ -74,7 +73,7 @@ type OS interface {
 	Now() time.Time
 }
 
-// unsupported is the seam on platforms without the gateway (R-P2). It is in
+// unsupported is the seam on platforms without the gateway. It is in
 // a portable file so its refusals are tested on every platform.
 type unsupported struct{}
 

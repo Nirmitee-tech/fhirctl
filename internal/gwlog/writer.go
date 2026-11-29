@@ -15,7 +15,7 @@ import (
 )
 
 // ErrWriterDown means the writer cannot write the log or the second store.
-// The gateway serves nothing while this is so (R-C5).
+// The gateway serves nothing while this is so.
 var ErrWriterDown = errors.New("the gateway log could not be written, so nothing was returned")
 
 // ErrWriterClosed means the writer has stopped.

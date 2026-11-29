@@ -4,8 +4,8 @@
 // upstream holds no PHI), and revoke, lift and reload entries.
 //
 // Every file is a signed envelope from internal/signed with a fixed type
-// string and the deployment ID (R-V49). This package decides who may sign
-// what (R-V4, R-C9, R-V28, R-V35) and what a valid payload holds. It reads no
+// string and the deployment ID. This package decides who may sign
+// what and what a valid payload holds. It reads no
 // files and touches no OS state; callers pass bytes in.
 package gwbind
 
@@ -24,7 +24,7 @@ import (
 )
 
 // MaxFile is the largest binding, attestation or revoke file accepted, in
-// bytes (R-V54: 64 KiB).
+// bytes.
 const MaxFile = 64 << 10
 
 // Errors. Callers match them with errors.Is; the wrapped text says which
@@ -40,7 +40,7 @@ var (
 
 // ContentHash is the hex SHA-256 of a file's exact bytes. Copies in the
 // binding folder and revoke store are named by it, and lifts name a revoke
-// by it (R-V54 "Hash, not sequence").
+// by it.
 func ContentHash(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])

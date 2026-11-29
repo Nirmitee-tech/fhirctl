@@ -3,5 +3,5 @@
 package inboxd
 
 // NewOS returns a seam whose every call fails: the gateway runs on Linux
-// and macOS only (R-P2).
+// and macOS only.
 func NewOS() OS { return unsupported{} }

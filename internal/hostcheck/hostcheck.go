@@ -1,10 +1,10 @@
 // Package hostcheck runs the gateway's host checks: the ones install does as
 // root, and the ones the gateway and doctor share without privilege. It
-// covers R-V1 (agent's own groups and sudo rules), R-V47 (install and the
-// signed host-check record), R-V46 (protected paths and secrets), R-V41 and
-// R-V53 (pinned https upstream and the closed-upstream probe), the socket
-// route of R-V53 and test 4 of R-V55 (Linux), R-V57 (no same-host upstream
-// on macOS), R-V58 (no container runtime for the agent user) and R-V42 (data
+// covers (agent's own groups and sudo rules), (install and the
+// signed host-check record), (protected paths and secrets), and
+// (pinned https upstream and the closed-upstream probe), the socket
+// route of and test 4 of (Linux), (no same-host upstream
+// on macOS), (no container runtime for the agent user) (data
 // file modes). Every OS access goes through osview.OS.
 //
 // The gateway is a preview. It must not be used with PHI.
@@ -25,7 +25,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/signed"
 )
 
-// DevWarnings are printed in --dev, where these checks are skipped (R-P16).
+// DevWarnings are printed in --dev, where these checks are skipped.
 var DevWarnings = []string{
 	"In --dev the agent user can drive the container runtime and read the upstream directly. Use only marked test data.",
 	"In --dev the agent and the gateway are one OS user: the separate-user, host-check, permission, same-host and container checks are skipped, and signatures prove nothing.",
@@ -324,7 +324,7 @@ func (c *Checker) macGroupChange(e *env) []string {
 	return nil
 }
 
-// protectedPaths is the write-protected list of R-V46 plus R-V2 for the
+// protectedPaths is the write-protected list of plus for the
 // fhirctl binary and the launcher.
 func (c *Checker) protectedPaths(e *env) []string {
 	owners := map[int]bool{e.admin.UID: true, e.gateway.UID: true}
@@ -353,7 +353,7 @@ func (c *Checker) protectedPaths(e *env) []string {
 	return probs
 }
 
-// secrets is the secret list of R-V46, including the upstream mTLS key and
+// secrets is the secret list of, including the upstream mTLS key and
 // certificate and the binder and revoker key files (milestone 1).
 func (c *Checker) secrets(e *env) (probs, metas []string) {
 	for _, v := range c.Settings.SecretEnv {
@@ -382,7 +382,7 @@ func (c *Checker) secrets(e *env) (probs, metas []string) {
 	return probs, metas
 }
 
-// dataFiles is R-V42: each file the gateway writes that holds data is owned
+// dataFiles: each file the gateway writes that holds data is owned
 // by the gateway user and open to nobody else (0600 for files, 0700 for
 // folders). Whether it sits on an encrypted volume is not checked yet.
 func (c *Checker) dataFiles(e *env) []string {

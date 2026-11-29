@@ -8,12 +8,12 @@
 //     kernel (SO_PEERCRED on Linux, LOCAL_PEERCRED on macOS, the option that
 //     getpeereid reads) and turns it into a gwcore.Caller;
 //   - the sudo launcher identity, which trusts SUDO_UID only under the
-//     conditions of R-V5 (the host-check record names the sudo launcher, the
+//     conditions (the host-check record names the sudo launcher, the
 //     real and effective user are the gateway user, the caller is a mapped
 //     agent);
-//   - the fixed argument and environment check for the launcher (R-V3), and
+//   - the fixed argument and environment check for the launcher, and
 //     the process preparation done before exec;
-//   - the Windows refusal and the macOS preview notice (R-P2).
+//   - the Windows refusal and the macOS preview notice.
 //
 // Every operating system call goes through the OS interface. The real
 // implementation is RealOS. Fast tests use a fake defined only in test files,

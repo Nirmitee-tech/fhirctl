@@ -5,10 +5,10 @@
 // the agent must hold an active binding that is not revoked, the call must
 // fit the agent's limits, the policy must allow it, and it must stay inside
 // the bound patients. Every resource from the FHIR server is checked against
-// the bound patients (R-V9), released by the policy (types, labels,
+// the bound patients, released by the policy (types, labels,
 // categories, fields), then masked and scrubbed. Every call is logged
 // through the single log writer, with parameter values and patient ids
-// replaced by keyed hashes (R-V38). If the log write fails, the call returns
+// replaced by keyed hashes. If the log write fails, the call returns
 // nothing.
 //
 // The parts it relies on (binding store, revoke store, heartbeat, log
@@ -349,7 +349,7 @@ func (s *Service) take(now time.Time) bool {
 	return true
 }
 
-// hash is the keyed HMAC of a value, bound to the upstream base (R-V38).
+// hash is the keyed HMAC of a value, bound to the upstream base.
 // hash is the keyed hash the log keeps in place of a patient id or a
 // parameter value, in the log's own format, so the access report finds it.
 func (s *Service) hash(v string) string { return gwlog.HMAC(s.cfg.HMACKey, s.cfg.UpstreamBase, v) }
@@ -431,7 +431,7 @@ type searchArgs struct {
 }
 
 // cursor is one search's paging state. The agent gets only its random ID, so
-// it never sends an upstream URL (R-B6). A page re-runs the upstream search
+// it never sends an upstream URL. A page re-runs the upstream search
 // and skips what earlier pages released.
 type cursor struct {
 	t, q, binding string
@@ -445,8 +445,7 @@ const (
 	maxCursors = 100
 )
 
-// revokeEvery is how often a long fetch checks for a revoke (R-C9: an
-// in-flight search stops returning data within 1 second).
+// revokeEvery is how often a long fetch checks for a revoke.
 const revokeEvery = 250 * time.Millisecond
 
 var errRevokedMidway = errors.New("revoked during the call")
@@ -757,7 +756,7 @@ func (s *Service) count(ctx context.Context, raw json.RawMessage, c *compartment
 	return s.envelope(nil, f, cnt.Total)
 }
 
-// envelope builds a successful result (R-V21). total < 0 means "fewer than
+// envelope builds a successful result. total < 0 means "fewer than
 // -total"; total == -1 means "count the resources".
 func (s *Service) envelope(kept []item, f map[string]string, total int) outcome {
 	resources := make([]json.RawMessage, 0, len(kept))

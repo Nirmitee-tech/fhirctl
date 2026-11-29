@@ -73,7 +73,7 @@ type Server struct {
 	OS         OS
 	GatewayUID int
 	// Counters are the shared limits and session records. When nil, every
-	// take, session and open request is refused, so calls fail (R-V10).
+	// take, session and open request is refused, so calls fail.
 	Counters *Counters
 	// Refused, when set, is told about each refused connection (for inboxd
 	// to log it). It must not block.

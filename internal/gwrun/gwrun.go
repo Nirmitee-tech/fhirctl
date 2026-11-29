@@ -503,7 +503,7 @@ func (l *LogService) Close() {
 var ErrSharedLogin = errors.New("this deployment has one upstream login (credential_file), and the policy lists more than one agent; the FHIR server could not tell their calls apart. Run one deployment per agent")
 
 // OneLoginPerAgent refuses a policy whose agents would share the one upstream
-// login a deployment has (R-V16). The policy's single_agent mark is not yet
+// login a deployment has. The policy's single_agent mark is not yet
 // read here: what it should allow is an open question in the plan.
 func OneLoginPerAgent(p *policy.Policy) error {
 	if p != nil && len(p.Agents) > 1 {
@@ -512,7 +512,7 @@ func OneLoginPerAgent(p *policy.Policy) error {
 	return nil
 }
 
-// DefaultFreeFloor is the least free log space for a new session (R-V50).
+// DefaultFreeFloor is the least free log space for a new session.
 const DefaultFreeFloor = 1 << 30
 
 // ErrLowDisk is a new session refused for lack of log space.

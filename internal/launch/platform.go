@@ -2,7 +2,7 @@ package launch
 
 import "errors"
 
-// WindowsRefusal is the fixed message of R-P2.
+// WindowsRefusal is the fixed message of.
 const WindowsRefusal = "fhirctl gateway is not supported on Windows in this release. Its safety checks depend on file ownership and caller identity checks that are not built for Windows yet. Run the gateway on Linux or macOS. Other fhirctl commands work on Windows."
 
 // MacPreview is printed to stderr by the gateway and doctor on macOS.

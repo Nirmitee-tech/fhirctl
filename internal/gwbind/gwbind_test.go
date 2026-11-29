@@ -21,9 +21,9 @@ func bindReq(person string) gwbind.BindRequest {
 	return gwbind.BindRequest{Agent: "agent-1", OSUser: "fhgw-agent", Person: person, Patients: []string{"p2", "p1"}, Life: time.Hour}
 }
 
-// T76 (logic part): binder X naming Y is refused; X naming X is accepted
+// binder X naming Y is refused; X naming X is accepted
 // with signer X; the admin naming Y is accepted on_behalf.
-func TestT76BinderSignsOnlyForSelf(t *testing.T) {
+func TestBinderSignsOnlyForSelf(t *testing.T) {
 	t.Parallel()
 	f := bindtest.New("t76")
 	if _, _, err := gwbind.SignBinding(f.Person("binder-x"), f.Config, f.Policy, bindReq("binder-y"), now, nil); !errors.Is(err, gwbind.ErrSigner) {
@@ -102,7 +102,7 @@ func TestVerifyBindingRefusesForgedPayloads(t *testing.T) {
 		{"expired", x, mut(func(b *gwbind.Binding) { b.NotAfter = now.Add(-time.Second) }), gwbind.ErrExpired},
 		{"too long", x, mut(func(b *gwbind.Binding) { b.NotAfter = now.Add(9 * time.Hour) }), gwbind.ErrInvalid},
 		{"serial after end", x, mut(func(b *gwbind.Binding) { b.Serial = now.Add(2 * time.Hour).UnixMilli() }), gwbind.ErrInvalid},
-		// T42b: a serial one hour in the future is refused.
+		// a serial one hour in the future is refused.
 		{"serial ahead", x, mut(func(b *gwbind.Binding) {
 			b.Serial = now.Add(time.Hour).UnixMilli()
 			b.NotAfter = now.Add(2 * time.Hour)
@@ -127,9 +127,9 @@ func TestVerifyBindingRefusesForgedPayloads(t *testing.T) {
 	}
 }
 
-// T81: a binding presented as a policy or attestation, an attestation as a
+// a binding presented as a policy or attestation, an attestation as a
 // binding, and a binding from another deployment are refused.
-func TestT81TypeAndDeployment(t *testing.T) {
+func TestTypeAndDeployment(t *testing.T) {
 	t.Parallel()
 	f := bindtest.New("t81")
 	other := bindtest.New("t81-other")
@@ -195,10 +195,10 @@ func TestSignBindingRequestChecks(t *testing.T) {
 	}
 }
 
-// T80 and T42b (logic part): only the higher serial applies; patient sets
+// only the higher serial applies; patient sets
 // are not merged; an older binding put back cannot win; agent B is not
 // refused because agent A holds a higher serial.
-func TestT80NewestBindingWins(t *testing.T) {
+func TestNewestBindingWins(t *testing.T) {
 	t.Parallel()
 	f := bindtest.New("t80")
 	_, older, _ := gwbind.SignBinding(f.Person("binder-x"), f.Config, f.Policy, bindReq("binder-x"), now, nil)
@@ -230,8 +230,8 @@ func TestT80NewestBindingWins(t *testing.T) {
 	}
 }
 
-// T56 (logic part) and T93: attestation sign and verify.
-func TestT56Attestation(t *testing.T) {
+// attestation sign and verify.
+func TestAttestation(t *testing.T) {
 	t.Parallel()
 	f := bindtest.New("t56")
 	req := gwbind.AttestRequest{AdminPerson: "admin", Upstreams: []string{"https://fhir.example/r4"}, Basis: "synthetic", Life: 24 * time.Hour}
@@ -304,9 +304,9 @@ func TestT56Attestation(t *testing.T) {
 	}
 }
 
-// T83 (logic part) and R-V28: who may sign revokes, lifts and reloads; a
+// who may sign revokes, lifts and reloads; a
 // lift by a revoker is refused; same-millisecond entries differ.
-func TestT83RevokeEntries(t *testing.T) {
+func TestRevokeEntries(t *testing.T) {
 	t.Parallel()
 	f := bindtest.New("t83")
 	pol, cfg := f.Policy, f.Config

@@ -8,7 +8,7 @@ import (
 )
 
 // SocketPath is the gateway socket the bridge connects to. The bridge takes
-// no arguments and ignores its environment (R-V5), so the path is fixed in
+// no arguments and ignores its environment, so the path is fixed in
 // the binary. A deployment that needs another path builds with
 // -ldflags "-X github.com/Nirmitee-tech/fhirctl/internal/launch.SocketPath=...".
 var SocketPath = "/var/run/fhirctl/gateway.sock"

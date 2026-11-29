@@ -11,7 +11,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/gwcore"
 )
 
-// Minimising rules (R-V38). The writer refuses any record that could carry a
+// Minimising rules. The writer refuses any record that could carry a
 // plain patient identifier or parameter value, so a mistake in a session
 // fails loudly instead of leaking into the log.
 //
@@ -19,7 +19,7 @@ import (
 // field whose value is not an HMAC, and long or multi-line text. What it
 // cannot catch: a value on the plain list that a caller filled with the
 // wrong thing, for example a patient id put in resource_ids. The callers'
-// tests carry that part (T59).
+// tests carry that part.
 
 // HMACPrefix starts every HMAC value in the log.
 const HMACPrefix = "hm:"

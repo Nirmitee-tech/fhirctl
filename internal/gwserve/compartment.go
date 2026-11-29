@@ -7,7 +7,7 @@ import (
 // personTypes are the types whose references must stay inside the bound set.
 var personTypes = map[string]bool{"Patient": true, "RelatedPerson": true, "Person": true}
 
-// compartment checks one resource against the bound patients (R-V9).
+// compartment checks one resource against the bound patients.
 //
 // A resource passes when every reference to a Patient, RelatedPerson or
 // Person, at any depth, points to a bound Patient after normalising: an

@@ -142,7 +142,7 @@ func startInboxd(t *testing.T, d *bindDep, pol, att, state string) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	// R-P1: the attestation is the first stderr line.
+	// the attestation is the first stderr line.
 	if line := <-first; !strings.HasPrefix(line, "Data attestation: no-phi, basis synthetic") {
 		t.Fatalf("first stderr line %q", line)
 	}

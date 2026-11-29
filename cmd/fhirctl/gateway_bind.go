@@ -27,7 +27,7 @@ import (
 
 // Gateway commands for the data attestation, bindings, revokes, reloads and
 // the inbox service. Signing happens here in the signer's own account; the
-// files reach the gateway only through the inboxes (R-V54).
+// files reach the gateway only through the inboxes.
 
 const gatewayBindUsage = `Usage:
   fhirctl gateway attest --config gateway.json --key admin.key --upstream URL[,URL]
@@ -68,7 +68,7 @@ type exitError struct {
 func (e *exitError) Error() string { return e.msg }
 func (e *exitError) ExitCode() int { return e.code }
 
-// windowsRefusal is R-P2: gateway commands other than init, keygen and
+// windowsRefusal: every gateway command other than init, keygen and
 // policy sign refuse on Windows with exit code 2.
 func windowsRefusal(goos string) error {
 	if goos == "windows" {
@@ -173,7 +173,7 @@ func splitList(s string) []string {
 }
 
 // deliver writes a signed file into an inbox and reports the outcome
-// (R-V54 "Outcome").
+// .
 func deliver(state string, revoke bool, data []byte, what string, wait time.Duration, out io.Writer) error {
 	l := inboxd.Layout{State: state}
 	dir := l.Bindings()

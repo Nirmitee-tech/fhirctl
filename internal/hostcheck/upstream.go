@@ -25,7 +25,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/netcfg"
 )
 
-// urlProblems is R-V41 and R-P6: outside --dev the upstream must be https
+// urlProblems: outside --dev the upstream must be https
 // with a pinned CA or SPKI, or reach socket (Linux only). It runs before any
 // request is sent.
 func urlProblems(goos string, s *Settings, dev bool) (problems, warnings []string) {
@@ -215,10 +215,10 @@ func probeOnce(ctx context.Context, s *Settings, base *tls.Config, typ string, c
 	return ans
 }
 
-// nginxClosed is the nginx form of R-V53 (final): on the mTLS form only, a
+// nginxClosed is the nginx form of: on the mTLS form only, a
 // 400 whose body holds nginx's page for a missing or bad client certificate,
 // and that is not FHIR JSON, counts as closed. The page texts are from
-// knowledge (setup trial row S11), not measured here. It is a text match: it
+// knowledge, not measured here. It is a text match: it
 // shows only that this request was refused, as a 401 or 403 does.
 func nginxClosed(a probeAnswer) bool {
 	if a.Status != http.StatusBadRequest {
@@ -240,10 +240,10 @@ func (a probeAnswer) failure(base string) string {
 	if a.Err != nil {
 		return fmt.Sprintf("The upstream probe to %s could not finish (%v). The probe passes only when the upstream refuses the request.", base, a.Err)
 	}
-	return fmt.Sprintf("The upstream at %s answered a request with no credentials (status %d). The agent user could read it directly. Turn on authentication in the upstream, or use reach socket on Linux (R-V53).", base, a.Status)
+	return fmt.Sprintf("The upstream at %s answered a request with no credentials (status %d). The agent user could read it directly. Turn on authentication in the upstream, or use reach socket on Linux.", base, a.Status)
 }
 
-// probeUpstream is R-V53 for reach authenticated. It returns the problems,
+// probeUpstream is for reach authenticated. It returns the problems,
 // the warnings, and the form that passed for each type.
 func probeUpstream(ctx context.Context, s *Settings, readFile func(string) ([]byte, error), dial DialFunc) (problems, warnings, forms []string) {
 	base, err := netcfg.TLSConfig(s.netcfg())

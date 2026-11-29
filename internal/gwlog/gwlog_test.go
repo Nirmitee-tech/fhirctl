@@ -44,9 +44,9 @@ func TestAppendAndVerify(t *testing.T) {
 	w.Close() // twice is fine
 }
 
-// T24: an edited record, a forged unsigned line, and a cut of the last three
+// an edited record, a forged unsigned line, and a cut of the last three
 // records all fail verify; the cut is found through the second store.
-func TestT24TamperAndCut(t *testing.T) {
+func TestTamperAndCut(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	w := r.open(t, nil)
@@ -145,9 +145,9 @@ type errReader struct{}
 
 func (errReader) Read([]byte) (int, error) { return 0, errors.New("boom") }
 
-// T45 and R-C5: a failing second store fails the call, and every later call,
+// a failing second store fails the call, and every later call,
 // until the store is back. Nothing is lost: verify passes afterwards.
-func TestT45SecondStoreFailure(t *testing.T) {
+func TestSecondStoreFailure(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	fs := &flakyStore{inner: FileStore{Path: r.store}}
@@ -294,9 +294,9 @@ func TestCheckRecord(t *testing.T) {
 	}
 }
 
-// T59 (writer part): a record for a search with name=Smith carries no plain
+// a record for a search with name=Smith carries no plain
 // name anywhere in the log or the second store.
-func TestT59NoPlainValues(t *testing.T) {
+func TestNoPlainValues(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	w := r.open(t, nil)

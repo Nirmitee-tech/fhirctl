@@ -96,8 +96,8 @@ func gatewayDoctorWith(o osview.OS, dial hostcheck.DialFunc, args []string, out,
 	return nil
 }
 
-// logSpaceLine reports free space on the log volume against log.free_floor
-// (R-V50). It is information only: below the floor, new sessions are refused.
+// logSpaceLine reports free space on the log volume against log.free_floor.
+// It is information only: below the floor, new sessions are refused.
 func logSpaceLine(s *hostcheck.Settings, free func(string) (uint64, error)) string {
 	if s == nil || s.Log.File == "" {
 		return "Log space: no log file is set."

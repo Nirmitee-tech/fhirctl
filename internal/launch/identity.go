@@ -76,7 +76,7 @@ func (c ConnIdentity) Caller(ctx context.Context) (gwcore.Caller, error) {
 	return checkCaller(c.OS, c.Agents, uid, c.OS.Geteuid(), LauncherSocket)
 }
 
-// SudoIdentity is the identity under the sudo launcher (R-V5). SUDO_UID is
+// SudoIdentity is the identity under the sudo launcher. SUDO_UID is
 // trusted only when the host-check record is valid and names the sudo
 // launcher, the real and effective user IDs are both the gateway user, and
 // SUDO_UID names a mapped agent that is not the gateway user. The parent

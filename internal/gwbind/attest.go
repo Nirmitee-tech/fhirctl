@@ -10,16 +10,15 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/signed"
 )
 
-// Statement is the fixed sentence the admin signs in the data attestation
-// (R-P1). Its SHA-256 goes into the payload, so a changed binary text would
+// Statement is the fixed sentence the admin signs in the data attestation.
+// Its SHA-256 goes into the payload, so a changed binary text would
 // not verify against an old attestation.
 const Statement = "This gateway is for synthetic and de-identified test data only. It must not be used with protected health information. The admin signing no-phi is stating that the data meets this definition."
 
-// MaxAttestationLife is the longest an attestation may last (R-P1: default
-// and maximum 365 days).
+// MaxAttestationLife is the longest an attestation may last.
 const MaxAttestationLife = 365 * 24 * time.Hour
 
-// Bases the admin may state. fhirctl does not check the basis (R-P1).
+// Bases the admin may state. fhirctl does not check the basis.
 var Bases = []string{"synthetic", "safe-harbor", "expert-determination"}
 
 // Attestation is the payload of a fhirctl.attestation.v1 file.
@@ -98,7 +97,7 @@ func checkAttestation(a *Attestation, cfg *signed.Config) error {
 }
 
 // VerifyAttestation checks an attestation file against the config's admin
-// key and deployment, its expiry, and that it lists upstream exactly (R-P1).
+// key and deployment, its expiry, and that it lists upstream exactly.
 // Changing the upstream URL therefore needs a new attestation. An empty
 // upstream skips that one rule; inboxd uses it, since it never calls the
 // upstream, and the gateway start always passes its configured URL.

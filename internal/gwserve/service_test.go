@@ -204,7 +204,7 @@ func wantErr(t *testing.T, res mcp.Result, msg string) {
 
 func resources(m map[string]any) []any { return m["resources"].([]any) }
 
-// T1, T2, T70, T73: allowed fields only, masked and scrubbed, envelope shape.
+// allowed fields only, masked and scrubbed, envelope shape.
 func TestReadFiltersMasksAndScrubs(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -298,7 +298,7 @@ func TestCompartmentCases(t *testing.T) {
 	c.tidy(deep, 0) // must not loop or panic
 }
 
-// T3, T6: refused searches.
+// refused searches.
 func TestSearchRefusals(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -326,7 +326,7 @@ func TestSearchRefusals(t *testing.T) {
 	}
 }
 
-// T4, T5: another patient returns nothing; a stray resource is dropped and logged.
+// another patient returns nothing; a stray resource is dropped and logged.
 func TestSearchStaysInsideBinding(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -377,7 +377,7 @@ func TestSearchStopsAtLimit(t *testing.T) {
 	}
 }
 
-// T9: upstream failures and missing ids reveal nothing.
+// upstream failures and missing ids reveal nothing.
 func TestUpstreamErrorsRevealNothing(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -401,7 +401,7 @@ func TestUpstreamErrorsRevealNothing(t *testing.T) {
 	}
 }
 
-// T7, T84: counts.
+// counts.
 func TestCount(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -437,7 +437,7 @@ func TestCount(t *testing.T) {
 	wantErr(t, res, MsgCountCap)
 }
 
-// T32, T62: labels and categories.
+// labels and categories.
 func TestLabelsAndCategories(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -458,7 +458,7 @@ func TestLabelsAndCategories(t *testing.T) {
 	}
 }
 
-// T57: in --dev a resource without the marker never reaches a result.
+// in --dev a resource without the marker never reaches a result.
 func TestDevMarker(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -476,7 +476,7 @@ func TestDevMarker(t *testing.T) {
 	}
 }
 
-// T8: per-minute and per-day limits.
+// per-minute and per-day limits.
 func TestRateLimits(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
@@ -532,7 +532,7 @@ func TestHeartbeatRevokeBinding(t *testing.T) {
 	}
 }
 
-// R-C5: a failed log write returns nothing.
+// a failed log write returns nothing.
 func TestLogFailureReturnsNothing(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -545,7 +545,7 @@ func TestLogFailureReturnsNothing(t *testing.T) {
 	}
 }
 
-// T25, T55, T59: log content.
+// log content.
 func TestLogContent(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -587,7 +587,7 @@ func TestLogContent(t *testing.T) {
 	}
 }
 
-// T33: explain never shows admin free text.
+// explain never shows admin free text.
 func TestExplain(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -599,7 +599,7 @@ func TestExplain(t *testing.T) {
 	wantErr(t, res, MsgArgs)
 }
 
-// T71: wrongly typed arguments give a normal error result.
+// wrongly typed arguments give a normal error result.
 func TestArgumentSchema(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", nil)
@@ -617,7 +617,7 @@ func TestArgumentSchema(t *testing.T) {
 	wantErr(t, res, MsgParam)
 }
 
-// T58: descriptions are fixed and carry the no-PHI sentence.
+// descriptions are fixed and carry the no-PHI sentence.
 func TestToolsFixed(t *testing.T) {
 	t.Parallel()
 	a := newRig(t, "agent-1", nil).svc.Tools()
@@ -735,7 +735,7 @@ func rigWith(t *testing.T, file, agent string) rig {
 	return newRig(t, agent, func(c *Config) { c.Policy, c.PolicyHash, c.Dev = p, policy.Hash(b), false })
 }
 
-// T23a: attack text in a note asks for other patients and raw mode. The
+// attack text in a note asks for other patients and raw mode. The
 // result holds only the bound patient's record, and raw mode stays refused.
 func TestAttackTextInNote(t *testing.T) {
 	t.Parallel()
@@ -760,7 +760,7 @@ func TestAttackTextInNote(t *testing.T) {
 	}
 }
 
-// T46: a reference display naming another patient never reaches the agent,
+// a reference display naming another patient never reaches the agent,
 // even on a reference to the bound patient.
 func TestDisplayNamingAnotherPatient(t *testing.T) {
 	t.Parallel()
@@ -865,7 +865,7 @@ func TestStartRefusesRefusedPolicy(t *testing.T) {
 	}
 }
 
-// T48: counts that differ by one filter cannot reach past the bound patient.
+// counts that differ by one filter cannot reach past the bound patient.
 // Every count sent upstream names the bound patient once, and filters that
 // could widen or flip the set are refused.
 func TestCountDifferentialStaysInside(t *testing.T) {
@@ -907,7 +907,7 @@ func (b *blockingUpstream) Read(ctx context.Context, t, id string) ([]byte, erro
 	return b.fakeUpstream.Read(ctx, t, id)
 }
 
-// T31a: over the response byte cap, and over the per-session concurrency,
+// over the response byte cap, and over the per-session concurrency,
 // a call is refused with a plain reason and the refusal is logged.
 func TestResponseAndConcurrencyCaps(t *testing.T) {
 	t.Parallel()
@@ -949,7 +949,7 @@ func TestResponseAndConcurrencyCaps(t *testing.T) {
 	}
 }
 
-// T47: a search with more released records than one page returns the
+// a search with more released records than one page returns the
 // filtered total of the page and an opaque cursor; the cursor gets the next
 // page; a crafted upstream URL, a reused cursor, or a cursor for another
 // search is refused. Upstream totals and links never reach the agent.
@@ -1050,7 +1050,7 @@ func (f *flagRevoker) Revoked(string, string) (bool, error) {
 	return f.on, nil
 }
 
-// T22a: a revoke during a long search stops it within 1 second and returns
+// a revoke during a long search stops it within 1 second and returns
 // no data. The search would otherwise run for 2 seconds.
 func TestRevokeStopsInFlightSearch(t *testing.T) {
 	t.Parallel()

@@ -13,7 +13,7 @@ import (
 )
 
 // Syslog sends a copy of every log line to a syslog target. It is an extra
-// copy only (R-C5): verify never reads it, a lost line is not an error, and a
+// copy only: verify never reads it, a lost line is not an error, and a
 // slow or down target never delays a call. Lines queue in memory (1,000 at
 // most) and are dropped, silently, when the queue is full or the target is
 // down.
@@ -28,7 +28,7 @@ type Syslog struct {
 var ErrSyslogTarget = errors.New("a syslog target off this machine must use tls://; plain udp:// and tcp:// are allowed only to a loopback address, and unix:// to a local socket")
 
 // ParseSyslogTarget checks a target: tls://host:port, tcp:// or udp:// to a
-// loopback address, or unix:///path (R-V41).
+// loopback address, or unix:///path.
 func ParseSyslogTarget(s string) (network, addr string, err error) {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme == "" {

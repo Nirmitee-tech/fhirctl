@@ -29,8 +29,8 @@ var (
 // ErrStale is returned when the heartbeat is older than StaleHeartbeat.
 var ErrStale = errors.New("The inbox service is not running, so revokes cannot be applied. Ask the admin to check fhirctl gateway inboxd.")
 
-// RevokeStore is a session's read-only view of the protected revoke store
-// (R-C9). Entries are verified once and cached by content hash. Every entry
+// RevokeStore is a session's read-only view of the protected revoke store.
+// Entries are verified once and cached by content hash. Every entry
 // ever seen is remembered in the seen file, so deleting an entry from the
 // store does not lift it; the removal is logged.
 type RevokeStore struct {
@@ -148,9 +148,9 @@ func (r *RevokeStore) Revoked(agent, bindingID string) (bool, error) {
 }
 
 // BindingStore is a session's read-only view of the protected binding
-// folder. Current returns the binding with the highest serial for an agent
-// (R-V48), never one older than a binding this process already used
-// (R-V11). The cross-process highest-seen value lives in the shared counters
+// folder. Current returns the binding with the highest serial for an agent,
+// never one older than a binding this process already used.
+// The cross-process highest-seen value lives in the shared counters
 // store, which another part owns.
 type BindingStore struct {
 	OS     OS
@@ -219,7 +219,7 @@ func (b *BindingStore) CurrentFor(agent, osUser string) (gwcore.Binding, error) 
 }
 
 // HeartbeatFile reads the age of the inboxd heartbeat from its
-// modification time (R-V56).
+// modification time.
 type HeartbeatFile struct {
 	OS     OS
 	Layout Layout

@@ -13,7 +13,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/signed"
 )
 
-// Checkpoint is the record of one prune (R-M9). Prepare writes it signed with
+// Checkpoint is the record of one prune. Prepare writes it signed with
 // the audit key (the draft). The admin then signs the whole draft with the
 // admin key in their own account. Commit and verify accept it only with
 // both signatures.

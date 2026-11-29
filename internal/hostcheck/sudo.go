@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// R-V1 check 2 and R-V47: sudo rules, read as root with sudo -l -U. The
+// sudo rules, read as root with sudo -l -U. The
 // sudoers behaviour encoded here (only "" forbids arguments, SETENV,
 // env_reset, env_keep) comes from the sudoers manual as the plan's reviewers
 // know it; the setup trial confirmed the "" form and env_reset on macOS.
@@ -143,7 +143,7 @@ func (r sudoRule) hasTag(tag string) bool {
 	return false
 }
 
-// envKeepAllowed is the fixed env_keep list of R-V1 (from the security
+// envKeepAllowed is the fixed env_keep list of (from the security
 // reviewer's knowledge of RHEL-family defaults, not measured).
 var envKeepAllowed = map[string]bool{"COLORS": true, "DISPLAY": true, "HOSTNAME": true, "HISTSIZE": true, "KDEDIR": true,
 	"LS_COLORS": true, "MAIL": true, "PS1": true, "PS2": true, "QTDIR": true, "USERNAME": true, "LANG": true,
@@ -169,7 +169,7 @@ func envProblems(entries []string) []string {
 	return probs
 }
 
-// launcherProblems is the R-V1 rule for the agent user's own sudo rules.
+// launcherProblems is the rule for the agent user's own sudo rules.
 func launcherProblems(l sudoList, s *Settings) []string {
 	if s.Launcher == "socket" {
 		if len(l.Rules) == 0 {
@@ -254,7 +254,7 @@ func (e *env) localUsers() (map[string]int, error) {
 }
 
 // gatewaySudoHolders finds every other user holding a sudo rule that runs as
-// the gateway user (R-V47, v7). It returns the users recorded and the
+// the gateway user (v7). It returns the users recorded and the
 // warnings for users who are neither root, admin_user nor trusted.
 func (e *env) gatewaySudoHolders() (recorded []string, warnings []string, skipped int, err error) {
 	users, err := e.localUsers()

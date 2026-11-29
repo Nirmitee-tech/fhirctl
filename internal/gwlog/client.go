@@ -14,7 +14,7 @@ import (
 )
 
 // ErrLogUnavailable is the fixed message a session gives when its record was
-// not written (R-V59). The call returns no result.
+// not written. The call returns no result.
 var ErrLogUnavailable = errors.New("The gateway log could not be written, so nothing was returned. Check that the inbox service (inboxd) is running.")
 
 // Client is how every gateway process writes the log: one request over the

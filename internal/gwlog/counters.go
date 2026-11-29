@@ -8,7 +8,7 @@ import (
 )
 
 // Counters are the per-agent limits and session records that every gateway
-// process of a deployment shares (R-V10, R-V18). They live in inboxd, next to
+// process of a deployment shares. They live in inboxd, next to
 // the one log writer, and only the gateway user can reach them. They are kept
 // in memory: when inboxd restarts, the counts start again from zero, and
 // gateway sessions refuse calls until it is back. That is the trade made for

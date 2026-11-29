@@ -6,7 +6,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/mcp"
 )
 
-// NoPHISentence is in every tool description (R-P1, R-C12).
+// NoPHISentence is in every tool description.
 const NoPHISentence = "This gateway is a preview for synthetic or de-identified data only and must not be used with protected health information (PHI)."
 
 // Tool names.
@@ -17,7 +17,7 @@ const (
 	ToolExplain = "fhir_explain_policy"
 )
 
-// Fixed messages. A tool result never carries any other text (R-B7).
+// Fixed messages. A tool result never carries any other text.
 const (
 	MsgArgs         = "The arguments do not match the tool's input schema."
 	MsgType         = "This resource type is not readable by this agent."
@@ -44,7 +44,7 @@ const envelopeSchema = `{"type":"object","properties":{` +
 	`"required":["resources","next","masked"],"additionalProperties":false}`
 
 // tools is fixed in the binary. Descriptions and schemas never depend on
-// the policy (R-C12, T58).
+// the policy.
 var tools = []mcp.Tool{
 	{
 		Name: ToolSearch,

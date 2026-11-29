@@ -16,7 +16,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/signed"
 )
 
-// Limits from R-V54.
+// Limits from.
 const (
 	MaxPerPoll      = 100
 	MaxPerWriter    = 1000
@@ -28,7 +28,7 @@ const (
 	StaleHeartbeat  = 10 * time.Second
 )
 
-// Refusal reason codes written to outcome files and the log (R-V54).
+// Refusal reason codes written to outcome files and the log.
 const (
 	ReasonExtraLink        = "extra-link"
 	ReasonExtraLinkApplied = "extra-link-applied"
@@ -49,12 +49,12 @@ const (
 
 // LogSink is where inboxd sends its own records. It has the shape of the
 // gateway log writer; it is defined here so this package does not import
-// the log package (R-V59 log writer runs in inboxd, built elsewhere).
+// the log package.
 type LogSink interface {
 	Append(ctx context.Context, r gwcore.LogRecord) error
 }
 
-// LogService is the one log writer of R-V59. inboxd hosts it in its own
+// LogService is the one log writer of. inboxd hosts it in its own
 // goroutine, so a slow log never delays revokes.
 type LogService interface {
 	Run(ctx context.Context) error
@@ -74,7 +74,7 @@ type Options struct {
 	Seen     *RevokeStore
 	Interval time.Duration
 	// Dev skips the separate-user, group and folder-mode checks. In --dev
-	// the agent and gateway are one OS user (R-V56 "--dev").
+	// the agent and gateway are one OS user .
 	Dev bool
 }
 
@@ -103,7 +103,7 @@ func New(o Options) *Service {
 }
 
 // Start runs the start checks and takes the lock. It returns the first
-// fatal check as an error; the caller exits (R-V56 "Start checks").
+// fatal check as an error; the caller exits .
 func (s *Service) Start() error {
 	for _, c := range s.Checks() {
 		if !c.OK && c.Fatal {
@@ -126,8 +126,8 @@ func (s *Service) Close() {
 	}
 }
 
-// Checks are the inbox folder and group checks of R-V54 and R-V56. Other
-// start checks (host-check record, R-V46 secrets) belong to other parts.
+// Checks are the inbox folder and group checks of. Other
+// start checks (host-check record, secrets) belong to other parts.
 func (s *Service) Checks() []gwcore.StartupCheck {
 	l := s.o.Layout
 	var out []gwcore.StartupCheck
@@ -237,7 +237,7 @@ func (s *Service) Run(ctx context.Context) error {
 }
 
 // Poll handles the revoke inbox first, then the binding inbox, then writes
-// the heartbeat (R-V54, R-V56).
+// the heartbeat.
 func (s *Service) Poll(ctx context.Context) {
 	s.members = map[string]bool{}
 	s.pollInbox(ctx, true)
@@ -406,7 +406,7 @@ func (s *Service) handle(ctx context.Context, dir, group string, revoke bool, e 
 		case err != nil:
 			reason = reasonFor(err)
 		case ost.Nlink > 1 && ent.Kind != gwbind.KindRevoke:
-			reason = ReasonExtraLink // R-P17: only a revoke may carry a second link
+			reason = ReasonExtraLink // only a revoke may carry a second link
 		}
 		if err != nil && ost.Nlink > 1 {
 			reason = ReasonExtraLink
@@ -450,7 +450,7 @@ func (s *Service) handle(ctx context.Context, dir, group string, revoke bool, e 
 }
 
 // removeOtherNames removes every other name in dir for the same file
-// (R-P17: "every name for it that inboxd can see in the inbox").
+// ("every name for it that inboxd can see in the inbox").
 func (s *Service) removeOtherNames(dir string, st Stat) {
 	names, _ := s.o.OS.Names(dir)
 	for _, n := range names {

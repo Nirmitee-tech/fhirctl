@@ -11,7 +11,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/hostcheck/osview"
 )
 
-// ForbiddenGroups are the groups the agent user must not hold (R-N1). This
+// ForbiddenGroups are the groups the agent user must not hold. This
 // is a list of known groups, not proof that no other route exists.
 var ForbiddenGroups = []string{"admin", "wheel", "sudo", "root", "docker", "podman", "lxd", "incus-admin", "libvirt", "disk", "adm"}
 
@@ -87,7 +87,7 @@ func groupGID(ctx context.Context, o osview.OS, group string) (int, bool) {
 	return g, err == nil
 }
 
-// checkAgentGroups is R-V1 check 1 and the group rules of R-N1. It looks
+// checkAgentGroups is and the group rules of. It looks
 // only at the agent user's own membership. It never asks who else is in a
 // group, so an admin group holding root and the human user passes.
 func (e *env) checkAgentGroups() (problems []string) {
@@ -127,7 +127,7 @@ func groupFix(goos, user, group string) string {
 }
 
 // checkInboxMembers checks that the admin and gateway users are members of
-// fhirctl-binders and fhirctl-revokers (R-P10).
+// fhirctl-binders and fhirctl-revokers.
 func (e *env) checkInboxMembers() (problems []string) {
 	for _, u := range []string{e.s.AdminUser, e.s.GatewayUser} {
 		for _, g := range []string{"fhirctl-binders", "fhirctl-revokers"} {

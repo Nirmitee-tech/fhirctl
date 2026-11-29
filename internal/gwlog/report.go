@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// ReportQuery is one access report request (R-V40). Exactly one of Patient,
+// ReportQuery is one access report request. Exactly one of Patient,
 // Session or Refusals is set.
 type ReportQuery struct {
 	Patient  string // a Patient id, or "Patient/<id>"

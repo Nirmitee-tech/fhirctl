@@ -6,7 +6,7 @@ import (
 )
 
 // LauncherArgs is the fixed argument list the sudo launcher passes to the
-// gateway (R-V3).
+// gateway.
 var LauncherArgs = []string{"gateway", "serve", "--stdio"}
 
 // neverThroughLauncher are arguments refused by name with their own message.
@@ -18,7 +18,7 @@ var neverThroughLauncher = map[string]string{
 	"--agent":   "the agent comes only from the caller's OS identity",
 }
 
-// CheckInvocation applies R-V3 to a gateway started through the launcher:
+// CheckInvocation applies to a gateway started through the launcher:
 // args must equal fixed exactly, and no FHIRCTL_* variable outside allowedEnv
 // may be set. environ is in os.Environ form. The error names the argument or
 // the variable, never its value.
@@ -50,7 +50,7 @@ func CheckInvocation(args, fixed, environ, allowedEnv []string) error {
 	return nil
 }
 
-// Prepare is done by the launcher before it execs the gateway (R-V3): change
+// Prepare is done by the launcher before it execs the gateway: change
 // to / and set the core file size limit to 0. Other resource limits and the
 // signal settings belong to the gateway's start-up code.
 func Prepare(v OS) error {

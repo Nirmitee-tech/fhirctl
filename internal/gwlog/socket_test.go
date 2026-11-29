@@ -44,7 +44,7 @@ func serve(t *testing.T, r *rig, o OS, gwUID int, refused ...func(int, string)) 
 	return SocketPath(state), srv
 }
 
-// T24 (v9), T49 (log part), T106 (log part): several session processes write
+// several session processes write
 // at once through the one writer; verify passes and every second-store
 // sequence number appears once. Uses the real peer check on this machine,
 // where the test user stands in for the gateway user.
@@ -80,7 +80,7 @@ func TestConcurrentClientsOneChain(t *testing.T) {
 	}
 }
 
-// T106: a connection from any user other than the gateway user is refused,
+// a connection from any user other than the gateway user is refused,
 // and the session gets the fixed message.
 func TestPeerRefused(t *testing.T) {
 	t.Parallel()
@@ -111,12 +111,12 @@ func TestPeerRefused(t *testing.T) {
 	}
 }
 
-// T102/T106: with inboxd stopped, or not answering, a call fails within the
+// With inboxd stopped, or not answering, a call fails within the
 // timeout with the fixed message.
 func TestInboxdDownFailsFast(t *testing.T) {
 	t.Parallel()
 	if CallTimeout != 2*time.Second {
-		t.Fatalf("R-V59 sets 2 seconds, got %v", CallTimeout)
+		t.Fatalf("the call timeout must be 2 seconds, got %v", CallTimeout)
 	}
 	dir := shortDir(t)
 	c := &Client{Socket: filepath.Join(dir, "none.sock"), Timeout: 300 * time.Millisecond}
@@ -180,7 +180,7 @@ func TestServerProtocol(t *testing.T) {
 	if got := ask(`{"op":"append","record":{"Tool":"t","Decision":"allowed"}}`); !strings.Contains(got, `"ok":true`) {
 		t.Fatal(got)
 	}
-	// R-C8: an oversized request is refused with a plain reason.
+	// an oversized request is refused with a plain reason.
 	if got := ask(strings.Repeat("x", MaxRequest+10)); !strings.Contains(got, "larger than 64 KiB") {
 		t.Fatal(got)
 	}
@@ -216,7 +216,7 @@ func TestListenChecksFolder(t *testing.T) {
 	}
 }
 
-// Too many connections are refused with a plain reason (R-C8).
+// Too many connections are refused with a plain reason.
 func TestConnectionCap(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -297,7 +297,7 @@ func TestRealOS(t *testing.T) {
 	}
 }
 
-// T106: a second --dev process on the same log exits at start, with the real
+// a second --dev process on the same log exits at start, with the real
 // flock.
 func TestDevLockReal(t *testing.T) {
 	t.Parallel()

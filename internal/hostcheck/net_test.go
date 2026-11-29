@@ -15,7 +15,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/hostcheck/osview/osviewfake"
 )
 
-// T104: same-host upstreams on macOS.
+// same-host upstreams on macOS.
 func TestSameHostMac(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
@@ -94,7 +94,7 @@ func allow(s *Settings, v string) {
 	s.Upstream.OffhostAllow = append(s.Upstream.OffhostAllow, Reasoned{Value: v, Reason: "company VPN"})
 }
 
-// T104 end to end: startup on macOS refuses https://localhost even with a
+// end to end: startup on macOS refuses https://localhost even with a
 // valid pin and a closed probe.
 func TestCheckRefusesLocalhostOnMac(t *testing.T) {
 	t.Parallel()
@@ -108,7 +108,7 @@ func TestCheckRefusesLocalhostOnMac(t *testing.T) {
 	}
 }
 
-// T105: container runtime sockets and the Docker API on a loopback port.
+// container runtime sockets and the Docker API on a loopback port.
 func TestContainerRuntime(t *testing.T) {
 	t.Parallel()
 	ping := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +194,7 @@ func TestContainerRuntime(t *testing.T) {
 	}
 }
 
-// T105: --dev does not stop on a reachable runtime socket.
+// --dev does not stop on a reachable runtime socket.
 func TestDevSkipsRuntime(t *testing.T) {
 	t.Parallel()
 	f, s := host(t, newPKI(t, "devrt"))
@@ -228,7 +228,7 @@ func TestParseListeners(t *testing.T) {
 	}
 }
 
-// T96 and T99: the socket route on Linux.
+// the socket route on Linux.
 func TestSocketRoute(t *testing.T) {
 	t.Parallel()
 	fhir := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -290,7 +290,7 @@ func TestSocketRoute(t *testing.T) {
 		t.Fatal(p)
 	}
 
-	// R-V55 test 4: a recorded bridge address that accepts connects.
+	// a recorded bridge address that accepts connects.
 	f, s = base(t)
 	s.Upstream.BridgeTargets = []string{"172.17.0.2:8080", "172.17.0.2:5432"}
 	f.Open["tcp 172.17.0.2:8080"] = true
@@ -315,8 +315,8 @@ func TestSocketRoute(t *testing.T) {
 	}
 }
 
-// R-V53 on Linux: an https upstream on this host must be pinned by its leaf
-// and list its private keys (T98).
+// on Linux: an https upstream on this host must be pinned by its leaf
+// and list its private keys.
 func TestOnHostLinux(t *testing.T) {
 	t.Parallel()
 	f, s := linuxHost(t)

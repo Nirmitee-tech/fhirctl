@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// R-V57: on macOS outside --dev, an upstream on this machine is refused.
+// on macOS outside --dev, an upstream on this machine is refused.
 // Measured on macOS 26.5 (28 Nov 2026, trial S10): a second, non-admin user
 // reached an unpublished OrbStack container at its bridge address (HTTP
 // 200), so a container on the same Mac is not a closed upstream. The names,
@@ -91,7 +91,7 @@ func (e *env) allowListed(host string, ip net.IP) bool {
 	return false
 }
 
-// sameHostMac returns the R-V57 problems for the upstream host, and the
+// sameHostMac returns the problems for the upstream host, and the
 // warnings for each off-host allowlist entry.
 func (e *env) sameHostMac() (problems, warnings []string) {
 	for _, a := range e.s.Upstream.OffhostAllow {

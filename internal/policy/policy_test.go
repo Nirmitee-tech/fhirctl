@@ -85,7 +85,7 @@ func TestParseBase(t *testing.T) {
 	}
 }
 
-// R-B18: old names are refused with the new name, allow_self_approval is
+// old names are refused with the new name, allow_self_approval is
 // refused naming the two-person rule, unknown keys are refused.
 func TestParseRefusesOldAndUnknownKeys(t *testing.T) {
 	t.Parallel()
@@ -198,7 +198,7 @@ func TestCheckReadSearchBulkWrite(t *testing.T) {
 	if err := a.CheckBulk(); !errors.Is(err, ErrBulkForbidden) {
 		t.Fatal(err)
 	}
-	// R-B4: allow-listed parameters only.
+	// allow-listed parameters only.
 	good := []string{"patient=Patient/1&code=abc", "patient:Patient=1", "_count=5", "", "&&patient=1", "_sort=-date"}
 	for _, q := range good {
 		if err := a.CheckSearch("Observation", q, 5); err != nil {
@@ -257,7 +257,7 @@ type approveAll struct{}
 
 func (approveAll) Approved(string, string, []byte) bool { return true }
 
-// R-B5: field rules reach nested data; contained resources follow their own
+// field rules reach nested data; contained resources follow their own
 // type's rule or are dropped.
 func TestFilterNested(t *testing.T) {
 	t.Parallel()
@@ -319,7 +319,7 @@ func TestFilterDeep(t *testing.T) {
 	}
 }
 
-// R-V13: patch paths are plain paths with numeric indexes and must be listed.
+// patch paths are plain paths with numeric indexes and must be listed.
 func TestPatchPaths(t *testing.T) {
 	t.Parallel()
 	a := bot(t, base)
@@ -362,7 +362,7 @@ func TestPatchPaths(t *testing.T) {
 	}
 }
 
-// R-C10: sensitive labels withhold by default; an allowed label needs a
+// sensitive labels withhold by default; an allowed label needs a
 // reason; deny lists withhold by category and code, also in contained.
 func TestRelease(t *testing.T) {
 	t.Parallel()
@@ -410,7 +410,7 @@ func TestRelease(t *testing.T) {
 	}
 }
 
-// R-B6: counts never go below min_count, the gateway sets the patient, and a
+// counts never go below min_count, the gateway sets the patient, and a
 // search result keeps no upstream total, links or scores.
 func TestCountsAndBundle(t *testing.T) {
 	t.Parallel()
@@ -446,7 +446,7 @@ func TestCountsAndBundle(t *testing.T) {
 	}
 }
 
-// R-V44: placeholders and values this session produced are refused.
+// placeholders and values this session produced are refused.
 func TestCheckValues(t *testing.T) {
 	t.Parallel()
 	var o Outputs

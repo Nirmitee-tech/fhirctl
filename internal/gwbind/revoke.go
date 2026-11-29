@@ -12,7 +12,7 @@ import (
 	"github.com/Nirmitee-tech/fhirctl/internal/signed"
 )
 
-// Kinds of revoke-store entries (R-C9, R-V35).
+// Kinds of revoke-store entries.
 const (
 	KindRevoke = "revoke"
 	KindLift   = "lift"
@@ -46,8 +46,8 @@ type RevokeRequest struct {
 }
 
 // SignEntry makes a signed revoke-store entry. Revokes are signed by a
-// listed revoker or the admin; lifts and reloads only by the admin (R-V28,
-// R-V35). rnd supplies the random sequence part (nil means crypto/rand).
+// listed revoker or the admin; lifts and reloads only by the admin.
+// rnd supplies the random sequence part (nil means crypto/rand).
 func SignEntry(s Signer, cfg *signed.Config, pol *policy.Policy, req RevokeRequest, now time.Time, rnd io.Reader) ([]byte, *Entry, error) {
 	if rnd == nil {
 		rnd = rand.Reader

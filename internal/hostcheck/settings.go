@@ -30,11 +30,11 @@ type Settings struct {
 	ExtraForbiddenGroups []string    `json:"extra_forbidden_groups,omitempty"`
 	HostCheckFile        string      `json:"host_check_file"`
 	HostCheckMaxAge      string      `json:"host_check_max_age,omitempty"` // Go duration, default 168h, at most 720h
-	ProtectedPaths       []string    `json:"protected_paths,omitempty"`    // R-V46 write-protected
-	SecretFiles          []string    `json:"secret_files,omitempty"`       // R-V46 secret, owned by the gateway user
+	ProtectedPaths       []string    `json:"protected_paths,omitempty"`    // write-protected
+	SecretFiles          []string    `json:"secret_files,omitempty"`       // secret, owned by the gateway user
 	PersonKeyFiles       []PersonKey `json:"person_key_files,omitempty"`   // binder and revoker keys (milestone 1)
-	DataFiles            []string    `json:"data_files,omitempty"`         // R-V42
-	SecretEnv            []string    `json:"secret_env,omitempty"`         // always refused (R-V46 rule 6)
+	DataFiles            []string    `json:"data_files,omitempty"`         // files holding data, owned by the gateway user
+	SecretEnv            []string    `json:"secret_env,omitempty"`         // always refused
 	ContainerSockets     []string    `json:"container_sockets,omitempty"`
 	Upstream             Upstream    `json:"upstream"`
 	// Files the gateway reads when it serves outside --dev. They are
@@ -87,7 +87,7 @@ type Upstream struct {
 	ContainerRanges []string    `json:"container_ranges,omitempty"`
 	ContainerNames  []string    `json:"container_names,omitempty"`
 	IgnoreFHIRPorts []PortNote  `json:"ignore_fhir_ports,omitempty"`
-	BridgeTargets   []string    `json:"bridge_targets,omitempty"` // host:port pairs recorded for R-V55 test 4
+	BridgeTargets   []string    `json:"bridge_targets,omitempty"` // host:port pairs recorded for
 }
 
 // UpstreamTLS holds the pin and the client certificate.

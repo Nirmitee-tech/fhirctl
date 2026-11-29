@@ -30,7 +30,7 @@ func sharedStore(t *testing.T) *gwlog.Client {
 	return &gwlog.Client{Socket: gwlog.SocketPath(state)}
 }
 
-// T7, T49 (budget part), T75: two session processes for one agent share one
+// two session processes for one agent share one
 // limit, count calls are counted too, and both log the same session record
 // for the same binding.
 func TestSharedBudgetAcrossProcesses(t *testing.T) {
@@ -55,7 +55,7 @@ func TestSharedBudgetAcrossProcesses(t *testing.T) {
 	}
 }
 
-// R-V10: when the shared counters cannot be reached, calls fail.
+// when the shared counters cannot be reached, calls fail.
 func TestSharedUnavailableRefuses(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "agent-1", func(c *Config) { c.Shared = &gwlog.Client{Socket: "/tmp/no-such-fhirctl.sock"} })

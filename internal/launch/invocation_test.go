@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// T40 and T39a (fake view, launcher side): the launcher refuses --dev,
+// (fake view, launcher side): the launcher refuses --dev,
 // --config, FHIRCTL_ALLOW_HTTP=1 and any patient, binding or agent argument.
 func TestCheckInvocation(t *testing.T) {
 	t.Parallel()
@@ -79,7 +79,7 @@ func TestPrepare(t *testing.T) {
 	}
 }
 
-// T60 (logic): every gateway mode is refused on Windows with the R-P2
+// every gateway mode is refused on Windows with the
 // message; init and keygen keep working.
 func TestRefuseOn(t *testing.T) {
 	t.Parallel()

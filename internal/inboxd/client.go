@@ -11,7 +11,7 @@ import (
 )
 
 // Exit codes and messages of bind, revoke, revoke --all, lift and reload
-// after writing (R-V54 "Outcome").
+// after writing .
 const (
 	ExitDelivered  = 0
 	ExitNotYet     = 3
@@ -23,7 +23,7 @@ const (
 	randomNameSize = 16
 )
 
-// WriteInbox drops data into an inbox folder the way R-V54 requires: a
+// WriteInbox drops data into an inbox folder the way requires: a
 // random .tmp. name created with O_CREAT|O_EXCL, the bytes written and
 // synced, mode 0640 set on the open file whatever the umask, then a rename
 // into place. It returns the final entry name.
@@ -65,7 +65,7 @@ type Delivery struct {
 }
 
 // WaitOutcome waits up to wait for inboxd's outcome of the entry name and
-// returns the message and exit code of R-V54. what is "Binding" or
+// returns the message and exit code of. what is "Binding" or
 // "Revoke" (or "Lift", "Reload"). dev selects the --dev wording.
 func WaitOutcome(l Layout, revoke bool, name, what string, wait time.Duration, dev bool) Delivery {
 	p := filepath.Join(l.Outcome(revoke), NameHash(name))

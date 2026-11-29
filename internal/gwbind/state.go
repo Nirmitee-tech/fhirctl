@@ -8,7 +8,7 @@ type StoredEntry struct {
 
 // Revoked reports whether agent (and, when given, bindingID) is revoked by
 // the entries: some revoke names the agent, every agent, or that binding,
-// and no admin lift names that revoke's content hash (R-C9). A lift of a
+// and no admin lift names that revoke's content hash. A lift of a
 // lift or of an unknown hash has no effect.
 func Revoked(entries []StoredEntry, agent, bindingID string) bool {
 	lifted := map[string]bool{}
@@ -31,9 +31,9 @@ func Revoked(entries []StoredEntry, agent, bindingID string) bool {
 
 // ClearRequest returns the signing time (Unix ms) of the latest reload entry
 // that names binding key key, or 0 when none does. The highest-seen serial
-// per binding key lives in the shared counters store (R-V10), which this
+// per binding key lives in the shared counters store, which this
 // package does not own; its owner resets the key's highest-seen value when
-// ClearRequest is newer than its last reset (R-V11, R-V35).
+// ClearRequest is newer than its last reset.
 func ClearRequest(entries []StoredEntry, key string) int64 {
 	var at int64
 	for _, se := range entries {
