@@ -110,3 +110,20 @@ What has not been tested yet:
 ## The HAPI kill-and-resume test (fixed 29 Nov 2026)
 
 This test failed once in CI on 28 Nov and again on 29 Nov. The error file showed the cause. HAPI was still processing the killed run's last write when the resumed run wrote the same record. HAPI answered 409 (HAPI-0825, two writes of one client-assigned ID). fhirctl now retries a 409 on PUT, because its PUT carries no If-Match and is safe to repeat.
+
+## Gateway limits, paging and log checks (added 29 Nov 2026)
+
+These run in the normal test suite unless marked otherwise.
+
+- Limits held in the inbox service: two session processes for one agent share one per-minute and per-day count, and a count call uses it too. When the inbox service cannot be reached, every call is refused. At most 4 sessions per agent run at once; a fifth is refused until one ends.
+- Session records: a new connection for the same agent and binding continues the same record. The record ends after 15 minutes idle, after 8 hours, or when the binding expires.
+- Paging: a search returns a random cursor for the next page. A crafted upstream URL, a used cursor, or a cursor from another search is refused. Records withheld by the policy never move into a later page.
+- A revoke during a long search stops it. In the test it stopped after about 0.3 seconds.
+- Response caps: a read or search over 4 MiB from the upstream is refused, and so is a fifth call running at once in one session.
+- The gateway refuses to start when the policy check refuses the policy, or when the policy lists more than one agent on the deployment's one upstream login.
+- The syslog copy: a plain udp:// or tcp:// target off the machine stops startup. A down target never slows a call.
+- Below the log volume's free-space floor (1 GiB by default), a new session is refused. `doctor` prints the free space.
+- The binary end-to-end test runs these filtering cases through the real bridge, gateway and inbox service: attack text in a note, a display naming another patient, another patient's read, search and count, a raw argument, and paging with a real and a crafted cursor. This test found one bug that the unit tests missed. The log writer refused the paging fields, so a paged search returned "could not record" in a real gateway. The unit tests now apply the writer's field rules.
+- Slow suite (`go test -tags slow`, nightly in CI): 1,000 revoke trials. Each trial binds, reads, revokes and checks the next call. On a MacBook (Apple M4 Pro) on 29 Nov 2026, all 1,000 calls after a revoke were refused. The slowest revoke-to-refusal session took 0.30 s, and the whole run took 2 min 31 s.
+
+What these do not show yet: the shared counts are kept in memory, so restarting the inbox service resets them. The limits were tested with session processes on one machine through a real socket. The sudo launcher with four real processes making 200 calls (T106) has not run.
