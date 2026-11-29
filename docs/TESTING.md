@@ -57,7 +57,7 @@ make test-race
 make bench
 ```
 
-## Gateway checks with real, separate OS users (measured 28 Nov 2026)
+## Gateway checks with real, separate OS users (measured 28 Nov 2026, macOS 29 Nov 2026)
 
 The `multiuser` CI job runs on GitHub's Ubuntu runner. It creates real agent, gateway and binder users. These 8 checks pass there:
 
@@ -101,8 +101,10 @@ What this does not show:
 - The upstream ran on the same machine. A real upstream on another host was not tested.
 - AlmaLinux ran in a container. Red Hat Enterprise Linux itself and a full RHEL virtual machine were not tested.
 
+On 29 Nov 2026 the same 8 checks also passed on GitHub's macOS runner, with users made by `dscl`. That job is new and does not block the build yet.
+
 What has not been tested yet:
-- macOS with separate users, and the gateway running under launchd.
+- The gateway running under launchd on macOS.
 - Real desktop MCP clients.
 
 ## The HAPI kill-and-resume test (fixed 29 Nov 2026)
