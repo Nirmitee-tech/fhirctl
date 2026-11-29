@@ -2,7 +2,8 @@
 // is not part of fhirctl and is never shipped.
 //
 //	upstream serve DIR   run the test FHIR server with TLS and a token; write
-//	                     DIR/url and DIR/ca.pem; run until killed
+//	                     DIR/ca.pem, DIR/server.key (0600), DIR/spki and
+//	                     DIR/url; run until killed
 //	upstream keys DIR    write the gateway log keys: audit.key, audit.pub and
 //	                     hmac.key, in hex
 package main
@@ -55,6 +56,12 @@ func serve(dir string) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), s.CAPEM(), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "server.key"), s.ServerKeyPEM(), 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "spki"), []byte(s.ServerSPKISHA256()+"\n"), 0o644); err != nil {
 		return err
 	}
 	// Written last: the trial waits for this file.

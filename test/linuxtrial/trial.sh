@@ -13,8 +13,8 @@ set -u
 SRC_BIN=$1 HELPER=$2 ADMIN=$3
 
 PASS_PHRASE='trial passphrase, long enough'
-BIN=/usr/local/bin/fhirctl
-LAUNCH=/usr/local/libexec/fhirctl-launch
+BIN=/opt/fhirctl/bin/fhirctl
+LAUNCH=/opt/fhirctl/libexec/fhirctl-launch
 ETC=/etc/fhirctl
 STATE=/var/lib/fhirctl
 STORE=/var/lib/fhirctl-store
@@ -41,7 +41,7 @@ session() {
 socket_session() { session "$1" "$BIN" gateway bridge; }
 
 echo "== 0. Machine"
-uname -a; systemctl --version | head -1; id "$ADMIN"
+uname -a; . /etc/os-release; echo "$PRETTY_NAME"; systemctl --version | head -1; sudo --version | head -1; ls -ld /usr/local/bin /etc/sudoers.d; id "$ADMIN"
 
 echo "== 1. Users, groups, binary, layout"
 for u in fhgw-gw fhgw-agent fhgw-other fhgw-binder fhgw-rev; do
@@ -52,14 +52,20 @@ groupadd -f fhirctl-binders; groupadd -f fhirctl-revokers
 usermod -aG fhirctl-binders fhgw-binder; usermod -aG fhirctl-binders fhgw-gw
 usermod -aG fhirctl-revokers fhgw-rev; usermod -aG fhirctl-revokers fhgw-gw
 install -o root -g root -m 0755 "$SRC_BIN" "$BIN"
-install -d -o root -g root -m 0755 "$ETC" /usr/local/libexec
+# Findings from the first run on a stock runner, fixed here as an admin would:
+# the admin user joins both inbox groups, and /etc/sudoers.d (0750 on Ubuntu)
+# opens to 0755 so the gateway user can list it.
+usermod -aG fhirctl-binders,fhirctl-revokers "$ADMIN"
+chmod 0755 /etc/sudoers.d
+install -d -o root -g root -m 0755 "$ETC" /opt/fhirctl /opt/fhirctl/bin /opt/fhirctl/libexec
 install -d -o fhgw-gw -g fhgw-gw -m 0711 "$STATE" "$STATE/inbox"
 install -d -o fhgw-gw -g fhirctl-binders -m 3770 "$STATE/inbox/bindings"
 install -d -o fhgw-gw -g fhirctl-revokers -m 3770 "$STATE/inbox/revoke"
 install -d -o fhgw-gw -g fhgw-gw -m 0700 "$STATE/inbox/rejected" "$STATE/bindings" "$STATE/revoke-store" "$STATE/log" "$STORE"
 install -d -o fhgw-gw -g fhirctl-binders -m 0750 "$STATE/inbox/outcome-bindings"
 install -d -o fhgw-gw -g fhirctl-revokers -m 0750 "$STATE/inbox/outcome-revoke"
-install -d -m 0755 "$PKEYS" "$UP"
+install -d -m 0755 "$PKEYS"
+install -d -m 0711 "$UP"
 
 echo "== 2. Upstream (test FHIR server with TLS and a token) and keys"
 "$HELPER" serve "$UP" >"$UP/serve.log" 2>&1 &
@@ -95,13 +101,13 @@ chmod 0644 "$ETC"/policy.json* "$ETC/attestation.json"
 
 # host.json for launcher $1 (socket or sudo).
 write_host() {
-  local cas; cas=$(sha256sum "$ETC/upstream-ca.pem" | cut -d' ' -f1)
-  jq -n --arg l "$1" --arg base "$BASE" --arg cas "$cas" --arg admin "$ADMIN" --arg launch "$LAUNCH" \
+  local spki; spki=$(cat "$UP/spki")
+  jq -n --arg l "$1" --arg base "$BASE" --arg spki "$spki" --arg upkey "$UP/server.key" --arg admin "$ADMIN" --arg launch "$LAUNCH" \
     --arg etc "$ETC" --arg state "$STATE" --arg store "$STORE" '{
     format: "fhirctl.gateway-host.v1", agent_user: "fhgw-agent", gateway_user: "fhgw-gw", admin_user: $admin,
     launcher: $l, host_check_file: ($etc + "/host-check.json"),
     upstream: {reach: "authenticated", base_url: $base,
-      tls: {ca_file: ($etc + "/upstream-ca.pem"), ca_sha256: $cas, credential_file: ($etc + "/upstream.token")}},
+      tls: {spki_sha256: [$spki], credential_file: ($etc + "/upstream.token"), local_key_files: [$upkey]}},
     state_dir: $state, policy_file: ($etc + "/policy.json"), attestation_file: ($etc + "/attestation.json"),
     log: {file: ($state + "/log/gateway.log"), second_store: ($store + "/second.jsonl"),
       audit_key: ($etc + "/audit.key"), hmac_key: ($etc + "/hmac.key")}}
@@ -128,7 +134,7 @@ if [ "$a" = "active active " ]; then pass "systemd runs inboxd and the gateway";
 
 echo "== 6. Socket sessions as the agent user"
 ans=$(socket_session fhgw-agent)
-if grep -q '"isError":true' <<<"$ans"; then pass "unbound call refused"; else fail "unbound call" "$ans"; fi
+if grep -q 'This agent has no active binding' <<<"$ans"; then pass "unbound call refused"; else fail "unbound call" "$ans"; fi
 out=$(printf '%s\n' "$PASS_PHRASE" | sudo -n -u fhgw-binder "$BIN" gateway bind --agent agent-1 --os-user fhgw-agent --patients p1 --expires 1h \
   --config "$ETC/gateway.json" --policy "$ETC/policy.json" --key "$PKEYS/binder-1.key" --state "$STATE" --passphrase-fd 0 2>&1)
 echo "$out"
@@ -139,14 +145,15 @@ if grep -q female <<<"$ans" && ! grep -q 1970 <<<"$ans" && ! grep -q '"isError":
 
 echo "== 7. Another OS user"
 ans=$(socket_session fhgw-other)
-if grep -q female <<<"$ans"; then fail "fhgw-other read data" "$ans"; else pass "fhgw-other refused: ${ans:0:160}"; fi
+if [ -n "$ans" ] && ! grep -q -e female -e 'cannot reach' <<<"$ans" && systemctl -q is-active fhirctl-gateway; then
+  pass "fhgw-other refused by a running gateway: ${ans:0:160}"; else fail "fhgw-other" "$ans"; fi
 
 echo "== 8. Revoke and lift"
 out=$(printf '%s\n' "$PASS_PHRASE" | sudo -n -u fhgw-rev "$BIN" gateway revoke agent-1 \
   --config "$ETC/gateway.json" --policy "$ETC/policy.json" --key "$PKEYS/rev-1.key" --state "$STATE" --passphrase-fd 0 2>&1)
 echo "$out"; sleep 1
 ans=$(socket_session fhgw-agent)
-if grep -q female <<<"$ans"; then fail "read after revoke" "$ans"; else pass "revoke refuses the next call"; fi
+if grep -q 'Access revoked' <<<"$ans"; then pass "revoke refuses the next call"; else fail "read after revoke" "$ans"; fi
 hash=$(head -1 <<<"$out" | sed -n 's/^Signed revoke entry \(.*\)\.$/\1/p')
 out=$(signed "$BIN" gateway revoke --lift "$hash" --config "$ETC/gateway.json" --policy "$ETC/policy.json" \
   --key "$KEYS/admin.key" --state "$STATE" 2>&1); echo "$out"; sleep 1
@@ -157,7 +164,7 @@ echo "== 9. Stop inboxd: next call refused within 2 seconds"
 systemctl stop fhirctl-inboxd
 t0=$(date +%s%N); ans=$(socket_session fhgw-agent); t1=$(date +%s%N)
 ms=$(((t1 - t0) / 1000000))
-if ! grep -q female <<<"$ans" && [ $ms -le 2000 ]; then pass "inboxd stopped: refused in ${ms} ms"; else fail "inboxd stopped (${ms} ms)" "$ans"; fi
+if grep -q 'could not record this call' <<<"$ans" && [ $ms -le 2000 ]; then pass "inboxd stopped: refused in ${ms} ms"; else fail "inboxd stopped (${ms} ms)" "$ans"; fi
 systemctl start fhirctl-inboxd; sleep 2
 
 echo "== 10. Failed start check: exit 78, no restart loop"
@@ -175,7 +182,12 @@ echo "== 11. Sudo launcher"
 systemctl stop fhirctl-gateway
 printf '#!/bin/sh\nexec %s gateway serve --stdio\n' "$BIN" >"$LAUNCH"; chown root:root "$LAUNCH"; chmod 0755 "$LAUNCH"
 printf '%s\n' "Defaults!$LAUNCH !requiretty" "fhgw-agent ALL=(fhgw-gw) NOPASSWD: $LAUNCH \"\"" >/etc/sudoers.d/fhirctl-launch
-chmod 0440 /etc/sudoers.d/fhirctl-launch; visudo -cf /etc/sudoers.d/fhirctl-launch
+chmod 0440 /etc/sudoers.d/fhirctl-launch
+if ! visudo -cf /etc/sudoers.d/fhirctl-launch; then
+  fail "this sudo refuses the Defaults !requiretty line that the host check demands" "$(sudo --version | head -1)"
+  printf '%s\n' "fhgw-agent ALL=(fhgw-gw) NOPASSWD: $LAUNCH \"\"" >/etc/sudoers.d/fhirctl-launch
+  visudo -cf /etc/sudoers.d/fhirctl-launch
+fi
 write_host sudo
 out=$(signed "$BIN" gateway install --config "$ETC/gateway.json" --host "$ETC/host.json" --key "$KEYS/admin.key" 2>&1); rc=$?
 echo "$out"
@@ -183,11 +195,11 @@ if [ $rc = 0 ]; then pass "install (sudo launcher)"; else fail "install (sudo la
 ans=$(session fhgw-agent sudo -n -u fhgw-gw "$LAUNCH")
 if grep -q female <<<"$ans"; then pass "sudo launcher session reads"; else fail "sudo launcher session" "$ans"; fi
 ans=$(session fhgw-agent sudo -n -u fhgw-gw "$LAUNCH" extra)
-if grep -q female <<<"$ans"; then fail "sudo launcher took an argument" "$ans"; else pass "sudo refuses an extra argument"; fi
+if grep -q -e 'not allowed' -e 'a password is required' -e 'may not run' <<<"$ans"; then pass "sudo refuses an extra argument: ${ans:0:120}"; else fail "sudo launcher with an argument" "$ans"; fi
 ans=$(session fhgw-agent sudo -n FHIRCTL_DEV=1 -u fhgw-gw "$LAUNCH")
-if grep -q female <<<"$ans"; then fail "FHIRCTL_DEV passed through sudo" "$ans"; else pass "an environment variable through sudo is refused"; fi
+if [ -n "$ans" ] && ! grep -q female <<<"$ans"; then pass "an environment variable through sudo is refused: ${ans:0:120}"; else fail "FHIRCTL_DEV through sudo" "$ans"; fi
 ans=$(session fhgw-other sudo -n -u fhgw-gw "$LAUNCH")
-if grep -q female <<<"$ans"; then fail "fhgw-other used the launcher" "$ans"; else pass "fhgw-other cannot use the launcher"; fi
+if [ -n "$ans" ] && ! grep -q female <<<"$ans"; then pass "fhgw-other cannot use the launcher: ${ans:0:120}"; else fail "fhgw-other and the launcher" "$ans"; fi
 
 echo "== 12. Log"
 systemctl stop fhirctl-inboxd
@@ -195,7 +207,7 @@ out=$("$BIN" gateway verify-log --log "$STATE/log/gateway.log" --second-store "$
   --audit-pub "$ETC/audit.pub" --config "$ETC/gateway.json" 2>&1); rc=$?
 echo "$out"
 if [ $rc = 0 ] && grep -q '^OK: ' <<<"$out"; then pass "verify-log"; else fail "verify-log exit $rc" "$out"; fi
-if grep -q -e 'Patient/p1' -e '"p1"' "$STATE/log/gateway.log"; then fail "the log holds a plain patient id"; else pass "no plain patient id in the log"; fi
+if [ ! -s "$STATE/log/gateway.log" ]; then fail "no log file to search"; elif grep -q -e 'Patient/p1' -e '"p1"' "$STATE/log/gateway.log"; then fail "the log holds a plain patient id"; else pass "no plain patient id in the log"; fi
 
 kill "$UP_PID" 2>/dev/null
 echo "== Result: $(grep -c ^PASS "$RESULTS") passed, $FAILS failed"

@@ -4,9 +4,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"math/big"
 	"net"
@@ -97,4 +99,32 @@ func (s *Server) Client() *http.Client {
 	pool := x509.NewCertPool()
 	pool.AddCert(s.ca.cert)
 	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}
+}
+
+// ServerKeyPEM returns the PEM of the server certificate's private key, for a
+// trial that must name the upstream's key file on disk. It is nil for a plain
+// http server.
+func (s *Server) ServerKeyPEM() []byte {
+	if s.ca == nil {
+		return nil
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(s.ca.server.PrivateKey)
+	if err != nil {
+		return nil
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+}
+
+// ServerSPKISHA256 returns the hex SHA-256 of the server certificate's public
+// key (its SPKI), the value an spki_sha256 pin holds. It is "" for plain http.
+func (s *Server) ServerSPKISHA256() string {
+	if s.ca == nil {
+		return ""
+	}
+	c, err := x509.ParseCertificate(s.ca.server.Certificate[0])
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(c.RawSubjectPublicKeyInfo)
+	return hex.EncodeToString(sum[:])
 }
