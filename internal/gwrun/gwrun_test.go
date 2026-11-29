@@ -761,3 +761,47 @@ func TestSessionCap(t *testing.T) {
 		h.Close()
 	}
 }
+
+// T66 (syslog part): a plain UDP syslog target off this machine stops startup.
+func TestPlainSyslogStopsStart(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	d := r.load(t)
+	d.Settings.Log.Syslog = "udp://10.0.0.5:514"
+	if _, err := Open(context.Background(), d, seams(), passing, io.Discard); !errors.Is(err, gwlog.ErrSyslogTarget) {
+		t.Fatalf("got %v", err)
+	}
+	d.Settings.Log.Syslog = "udp://127.0.0.1:514"
+	if _, err := Open(context.Background(), d, seams(), passing, io.Discard); err != nil {
+		t.Fatalf("loopback refused: %v", err)
+	}
+}
+
+// T45 (disk part): below log.free_floor a new session is refused and the
+// condition is written to stderr; at or above it the session starts.
+func TestFreeFloorRefusesNewSessions(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	g, errw := r.open(t)
+	g.Shared = nil
+	g.D.Settings.Log.FreeFloor = 1000
+	g.FreeSpace = func(string) (uint64, error) { return 999, nil }
+	agent := fixedCaller{gwcore.Caller{UID: 4001, Username: agentUser, Launcher: "socket"}}
+	if err := g.Serve(context.Background(), agent, strings.NewReader(""), io.Discard); !errors.Is(err, ErrLowDisk) {
+		t.Fatalf("low disk: %v", err)
+	}
+	if !strings.Contains(errw.String(), "999 bytes free") {
+		t.Fatalf("not logged: %s", errw.String())
+	}
+	g.FreeSpace = func(string) (uint64, error) { return 1000, nil }
+	if err := g.Serve(context.Background(), agent, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatalf("enough space: %v", err)
+	}
+	g.FreeSpace = func(string) (uint64, error) { return 0, errors.New("statfs failed") }
+	if err := g.Serve(context.Background(), agent, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatalf("unreadable space refused: %v", err)
+	}
+	if free, err := FreeSpace(r.dir); err != nil || free == 0 {
+		t.Fatalf("real free space: %d %v", free, err)
+	}
+}

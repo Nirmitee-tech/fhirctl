@@ -54,6 +54,13 @@ type LogSettings struct {
 	AuditKey    string `json:"audit_key,omitempty"` // hex Ed25519 private key, a secret
 	HMACKey     string `json:"hmac_key,omitempty"`  // hex HMAC key, a secret
 	LogID       string `json:"log_id,omitempty"`    // default "default"
+	// Syslog is an extra copy of every log line: tls://host:port, or tcp://,
+	// udp:// or unix:// on this machine only. SyslogCA is the CA for tls://.
+	Syslog   string `json:"syslog,omitempty"`
+	SyslogCA string `json:"syslog_ca,omitempty"`
+	// FreeFloor is the least free space, in bytes, on the log's volume for a
+	// new session to start. Default 1 GiB.
+	FreeFloor int64 `json:"free_floor,omitempty"`
 }
 
 // Reasoned is a value with the admin's reason for it.

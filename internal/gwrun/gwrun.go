@@ -237,8 +237,10 @@ type Gateway struct {
 	Up      gwcore.Upstream
 	Log     gwcore.LogWriter
 	Shared  *gwlog.Client // limits, session records and the session cap, in inboxd
-	Heart   gwcore.Heartbeat
-	Errw    io.Writer
+	// FreeSpace reports free bytes on the volume holding path. Tests set it.
+	FreeSpace func(path string) (uint64, error)
+	Heart     gwcore.Heartbeat
+	Errw      io.Writer
 
 	bindings *inboxd.BindingStore
 	revokes  *inboxd.RevokeStore
@@ -258,6 +260,11 @@ func Open(ctx context.Context, d *Deployment, s Seams, hc gwcore.HostChecker, er
 	if err := OneLoginPerAgent(d.Policy); err != nil {
 		return nil, err
 	}
+	if t := d.Settings.Log.Syslog; t != "" {
+		if _, _, err := gwlog.ParseSyslogTarget(t); err != nil {
+			return nil, err
+		}
+	}
 	key, err := ReadHexKey(d.Settings.Log.HMACKey, 32)
 	if err != nil {
 		return nil, err
@@ -267,7 +274,7 @@ func Open(ctx context.Context, d *Deployment, s Seams, hc gwcore.HostChecker, er
 		return nil, err
 	}
 	l := d.Layout()
-	g := &Gateway{D: d, S: s, HMACKey: key, Up: up, Errw: errw,
+	g := &Gateway{D: d, S: s, HMACKey: key, Up: up, Errw: errw, FreeSpace: FreeSpace,
 		Log:      &gwlog.Client{Socket: gwlog.SocketPath(l.State)},
 		Shared:   &gwlog.Client{Socket: gwlog.SocketPath(l.State)},
 		Heart:    &inboxd.HeartbeatFile{OS: s.Inbox, Layout: l},
@@ -369,6 +376,9 @@ var Version = "dev"
 
 // Serve runs one MCP session on r and w for the caller id names.
 func (g *Gateway) Serve(ctx context.Context, id gwcore.IdentitySource, r io.Reader, w io.Writer) error {
+	if err := g.checkFree(); err != nil {
+		return err
+	}
 	svc, err := g.Session(ctx, id)
 	if err != nil {
 		return err
@@ -437,8 +447,16 @@ func OpenLogService(d *Deployment, o gwlog.OS) (*LogService, error) {
 	if id == "" {
 		id = "default"
 	}
+	var copyTo func([]byte)
+	if ls.Syslog != "" {
+		sl, err := gwlog.NewSyslog(ls.Syslog, ls.SyslogCA)
+		if err != nil {
+			return nil, err
+		}
+		copyTo = sl.Send
+	}
 	w, err := gwlog.Open(gwlog.Config{LogPath: ls.File, Store: gwlog.FileStore{Path: ls.SecondStore}, AuditKey: key,
-		LogID: id, DeploymentID: d.Config.DeploymentID, AdminKeyIDs: []string{d.Config.AdminKeySHA256}})
+		LogID: id, DeploymentID: d.Config.DeploymentID, AdminKeyIDs: []string{d.Config.AdminKeySHA256}, Copy: copyTo})
 	if err != nil {
 		return nil, err
 	}
@@ -474,6 +492,40 @@ var ErrSharedLogin = errors.New("this deployment has one upstream login (credent
 func OneLoginPerAgent(p *policy.Policy) error {
 	if p != nil && len(p.Agents) > 1 {
 		return fmt.Errorf("%w (%d agents)", ErrSharedLogin, len(p.Agents))
+	}
+	return nil
+}
+
+// DefaultFreeFloor is the least free log space for a new session (R-V50).
+const DefaultFreeFloor = 1 << 30
+
+// ErrLowDisk is a new session refused for lack of log space.
+var ErrLowDisk = errors.New("the log volume is nearly full, so no new session starts; running sessions go on. Free space or move the log")
+
+// checkFree refuses a new session when the log volume has less free space
+// than log.free_floor. Running sessions are not affected. A failed check is
+// written to stderr and does not refuse: the log write itself still fails
+// safe.
+func (g *Gateway) checkFree() error {
+	if g.FreeSpace == nil || g.D == nil || g.D.Settings == nil || g.D.Settings.Log.File == "" {
+		return nil
+	}
+	floor := g.D.Settings.Log.FreeFloor
+	if floor <= 0 {
+		floor = DefaultFreeFloor
+	}
+	free, err := g.FreeSpace(filepath.Dir(g.D.Settings.Log.File))
+	if err != nil {
+		if g.Errw != nil {
+			fmt.Fprintf(g.Errw, "Free space on the log volume could not be read: %v\n", err)
+		}
+		return nil
+	}
+	if free < uint64(floor) {
+		if g.Errw != nil {
+			fmt.Fprintf(g.Errw, "Refused a new session: %d bytes free on the log volume, below the floor of %d.\n", free, floor)
+		}
+		return ErrLowDisk
 	}
 	return nil
 }

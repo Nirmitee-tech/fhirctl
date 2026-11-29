@@ -30,6 +30,9 @@ type Config struct {
 	DeploymentID string
 	AdminKeyIDs  []string
 	Now          func() time.Time
+	// Copy, when set, gets every signed log line after it is in the log and
+	// the second store. It must not block (Syslog.Send).
+	Copy func(line []byte)
 }
 
 type request struct {
@@ -230,6 +233,9 @@ func (w *Writer) appendEntry(e Entry) (string, error) {
 	if err := w.cfg.Store.Append(sr); err != nil {
 		w.pending = &sr
 		return "", fmt.Errorf("%w: second store: %v", ErrWriterDown, err)
+	}
+	if w.cfg.Copy != nil {
+		w.cfg.Copy(line)
 	}
 	return e.Hash, nil
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Nirmitee-tech/fhirctl/internal/gwrun"
 	"io"
 	"os"
 	"path/filepath"
@@ -87,11 +88,32 @@ func gatewayDoctorWith(o osview.OS, dial hostcheck.DialFunc, args []string, out,
 	cs := c.Check(context.Background())
 	fmt.Fprintln(out, "The gateway is a preview. Do not use it with PHI.")
 	printChecks(out, cs)
+	fmt.Fprintln(out, logSpaceLine(s, gwrun.FreeSpace))
 	if hostcheck.Failed(cs) {
 		return errChecksFailed
 	}
 	fmt.Fprintln(out, "All host checks passed.")
 	return nil
+}
+
+// logSpaceLine reports free space on the log volume against log.free_floor
+// (R-V50). It is information only: below the floor, new sessions are refused.
+func logSpaceLine(s *hostcheck.Settings, free func(string) (uint64, error)) string {
+	if s == nil || s.Log.File == "" {
+		return "Log space: no log file is set."
+	}
+	floor := s.Log.FreeFloor
+	if floor <= 0 {
+		floor = gwrun.DefaultFreeFloor
+	}
+	n, err := free(filepath.Dir(s.Log.File))
+	if err != nil {
+		return fmt.Sprintf("Log space: could not be read (%v).", err)
+	}
+	if n < uint64(floor) {
+		return fmt.Sprintf("Log space: %d MiB free, below the floor of %d MiB. New sessions are refused until space is freed.", n>>20, floor>>20)
+	}
+	return fmt.Sprintf("Log space: %d MiB free (floor %d MiB).", n>>20, floor>>20)
 }
 
 func gatewayInstall(args []string, in io.Reader, out, errw io.Writer) error {

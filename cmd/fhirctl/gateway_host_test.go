@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path"
@@ -206,5 +207,24 @@ func TestGatewayInstallThenDoctorFake(t *testing.T) {
 	f2 := fakeLinux("/nonexistent-dir/host-check.json")
 	if err := gatewayInstallWith(f2, nil, []string{"--config", cfg, "--host", writeHost(t, m), "--key", filepath.Join(a, "admin.key"), "--passphrase-fd", "0"}, strings.NewReader(testPass), &out, &errw); err == nil {
 		t.Fatal("write into a missing folder succeeded")
+	}
+}
+
+func TestLogSpaceLine(t *testing.T) {
+	t.Parallel()
+	s := &hostcheck.Settings{}
+	if l := logSpaceLine(s, nil); !strings.Contains(l, "no log file") {
+		t.Fatal(l)
+	}
+	s.Log.File = "/var/lib/fhirctl/log/gateway.log"
+	s.Log.FreeFloor = 100 << 20
+	if l := logSpaceLine(s, func(string) (uint64, error) { return 50 << 20, nil }); !strings.Contains(l, "50 MiB free, below the floor of 100 MiB") {
+		t.Fatal(l)
+	}
+	if l := logSpaceLine(s, func(string) (uint64, error) { return 200 << 20, nil }); l != "Log space: 200 MiB free (floor 100 MiB)." {
+		t.Fatal(l)
+	}
+	if l := logSpaceLine(s, func(string) (uint64, error) { return 0, errors.New("x") }); !strings.Contains(l, "could not be read") {
+		t.Fatal(l)
 	}
 }
