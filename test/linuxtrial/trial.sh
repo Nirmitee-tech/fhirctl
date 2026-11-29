@@ -173,6 +173,26 @@ ms=$(((t1 - t0) / 1000000))
 if grep -q -e 'could not record this call' -e 'inbox service is not running' <<<"$ans" && [ $ms -le 2000 ]; then pass "inboxd stopped: refused in ${ms} ms"; else fail "inboxd stopped (${ms} ms)" "$ans"; fi
 systemctl start fhirctl-inboxd; sleep 2
 
+echo "== 9b. inboxd stopped with SIGSTOP"
+IPID=$(systemctl show -p MainPID --value fhirctl-inboxd)
+out=$(sudo -n -u fhgw-agent kill -STOP "$IPID" 2>&1); rc=$?
+if [ $rc != 0 ] && grep -qi 'not permitted' <<<"$out"; then pass "the agent cannot signal inboxd: $out"; else fail "agent signalled inboxd (exit $rc)" "$out"; fi
+kill -STOP "$IPID"
+t0=$(date +%s%N); ans=$(socket_session fhgw-agent); t1=$(date +%s%N); ms=$(((t1 - t0) / 1000000))
+if [ -n "$ans" ] && ! grep -q female <<<"$ans" && [ $ms -le 2000 ]; then pass "inboxd stopped: call refused in ${ms} ms: ${ans:0:120}"; else fail "inboxd stopped (${ms} ms)" "$ans"; fi
+out=$(printf '%s\n' "$PASS_PHRASE" | sudo -n -u fhgw-rev "$BIN" gateway revoke agent-1 --wait 3s \
+  --config "$ETC/gateway.json" --policy "$ETC/policy.json" --key "$PKEYS/rev-1.key" --state "$STATE" --passphrase-fd 0 2>&1); rc=$?
+echo "$out"
+if [ $rc = 3 ]; then pass "revoke while inboxd is stopped exits 3: $(tail -1 <<<"$out")"; else fail "revoke while inboxd stopped exit $rc" "$out"; fi
+kill -CONT "$IPID"
+ok=""; for _ in $(seq 50); do ans=$(socket_session fhgw-agent); grep -q 'Access revoked' <<<"$ans" && { ok=1; break; }; sleep 0.2; done
+if [ -n "$ok" ]; then pass "after SIGCONT the revoke is copied and applied"; else fail "after SIGCONT" "$ans"; fi
+hash=$(head -1 <<<"$out" | sed -n 's/^Signed revoke entry \(.*\)\.$/\1/p')
+printf '%s\n' "$PASS_PHRASE" | sudo -n -u "$ADMIN" "$BIN" gateway revoke --lift "$hash" --config "$ETC/gateway.json" \
+  --policy "$ETC/policy.json" --key "$PKEYS/admin.key" --state "$STATE" --passphrase-fd 0 >/dev/null 2>&1; sleep 1
+ans=$(socket_session fhgw-agent)
+if grep -q female <<<"$ans"; then pass "lift after the SIGSTOP test restores reads"; else fail "lift after SIGSTOP test" "$ans"; fi
+
 echo "== 10. Failed start check: exit 78, no restart loop"
 systemctl stop fhirctl-gateway
 chmod 0644 "$ETC/audit.key"
@@ -206,6 +226,27 @@ ans=$(session fhgw-agent sudo -n FHIRCTL_DEV=1 -u fhgw-gw "$LAUNCH")
 if [ -n "$ans" ] && ! grep -q female <<<"$ans"; then pass "an environment variable through sudo is refused: ${ans:0:120}"; else fail "FHIRCTL_DEV through sudo" "$ans"; fi
 ans=$(session fhgw-other sudo -n -u fhgw-gw "$LAUNCH")
 if [ -n "$ans" ] && ! grep -q female <<<"$ans"; then pass "fhgw-other cannot use the launcher: ${ans:0:120}"; else fail "fhgw-other and the launcher" "$ans"; fi
+
+echo "== 11b. Signals under the sudo launcher"
+# A long session through a FIFO the test keeps open, as a desktop client does.
+F=$(mktemp -u /tmp/fhsig.XXXXXX); mkfifo -m 0666 "$F.in"; : >"$F.out"; chmod 0666 "$F.out"
+sudo -n -u fhgw-agent env -i PATH=/usr/bin:/bin sh -c "exec sudo -n -u fhgw-gw $LAUNCH <$F.in >$F.out 2>&1" &
+exec 7>"$F.in"
+lines() { wc -l <"$F.out" | tr -d ' '; }
+wait_lines() { for _ in $(seq 50); do [ "$(lines)" -ge "$1" ] && return 0; sleep 0.1; done; return 1; }
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&7
+wait_lines 1
+SPID=$(pgrep -u fhgw-gw -f 'gateway serve --stdio' | head -1)
+SUDOPID=$(pgrep -u root -f "sudo -n -u fhgw-gw $LAUNCH" | head -1)
+out=$(sudo -n -u fhgw-agent kill -STOP "$SPID" 2>&1); rc=$?
+if [ -n "$SPID" ] && [ $rc != 0 ] && grep -qi 'not permitted' <<<"$out"; then pass "the agent cannot stop its gateway session process: $out"; else fail "agent kill -STOP session (pid $SPID, exit $rc)" "$out"; fi
+for sig in TSTP TTIN TTOU; do sudo -n -u fhgw-agent kill -"$sig" "$SUDOPID" 2>/dev/null; done
+sleep 0.5
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fhir_read","arguments":{"resourceType":"Patient","id":"p1"}}}' >&7
+if wait_lines 2 && tail -1 "$F.out" | grep -q female; then pass "after TSTP, TTIN and TTOU to its own sudo, the session still serves"; else
+  fail "session after stop signals" "$(cat "$F.out")" "$(ps -o pid,stat,user,cmd -p "$SPID" "$SUDOPID" 2>&1)"; fi
+exec 7>&-
+rm -f "$F.in" "$F.out"
 
 echo "== 12. Log"
 systemctl stop fhirctl-inboxd
