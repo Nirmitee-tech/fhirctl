@@ -269,7 +269,9 @@ func TestRetryRejected(t *testing.T) {
 }
 
 func TestCopyWritesNothingToDisk(t *testing.T) {
-	// Not parallel: it watches the shared temp folder.
+	// Not parallel: it points the temp folder at its own empty folder, so
+	// other packages' tests running at the same time cannot show up in it.
+	t.Setenv("TMPDIR", t.TempDir())
 	a, b := fhirtest.New(), fhirtest.New()
 	defer a.Close()
 	defer b.Close()
