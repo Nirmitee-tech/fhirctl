@@ -72,7 +72,7 @@ The `multiuser` CI job runs on GitHub's Ubuntu runner. It creates real agent, ga
 
 ## Full install on a clean Linux machine (measured 29 Nov 2026)
 
-The `linux-trial` CI job runs `test/linuxtrial/trial.sh` as root on two throwaway systems. The first is the GitHub runner itself: Ubuntu 26.04.1 with systemd and sudo-rs 0.2.13. The second is AlmaLinux 9.9, a RHEL-family system, with classic sudo 1.9.17. It runs in a container booted with systemd on the same runner, so its kernel is the runner's. The script installs the gateway as an admin does, with real separate users. The upstream is the test FHIR server on the same machine, with TLS and a token. All 16 steps passed on both systems:
+The `linux-trial` CI job runs `test/linuxtrial/trial.sh` as root on two throwaway systems. The first is the GitHub runner itself: Ubuntu 26.04.1 with systemd and sudo-rs 0.2.13. The second is AlmaLinux 9.9, a RHEL-family system, with classic sudo 1.9.17. It runs in a container booted with systemd on the same runner, so its kernel is the runner's. The script installs the gateway as an admin does, with real separate users. The upstream is the test FHIR server on the same machine, with TLS and a token. The first 16 steps passed on both systems:
 
 - `gateway install` passes as root, for the socket launcher and for the sudo launcher.
 - systemd runs the inbox service and the gateway from the units in `deploy/systemd`.
@@ -83,6 +83,12 @@ The `linux-trial` CI job runs `test/linuxtrial/trial.sh` as root on two throwawa
 - A failed startup check exits with code 78, and systemd does not restart it.
 - A session through the sudo launcher reads data. sudo refuses an extra argument, a passed environment variable, and a user who is not the agent.
 - `gateway verify-log` passes, and the log holds no plain patient ID.
+
+Added on 29 Nov 2026 (Ubuntu 26 of 26 steps, AlmaLinux 23 of 23):
+
+- The agent user cannot signal the inbox service. With the inbox service frozen by SIGSTOP, a call is refused in about 1.2 seconds with no data, and a revoke exits 3. After SIGCONT, the revoke is applied. The first run of this step took 6 seconds, which this step caught and which is fixed.
+- Under the sudo launcher, the agent cannot stop its gateway session process. TSTP, TTIN and TTOU sent to its own sudo do not stop the session from serving.
+- With Docker running (Ubuntu only; the AlmaLinux container has no Docker): `doctor` passes while the agent cannot use the Docker socket. It fails when the agent joins the docker group, and when a loopback port answers as the Docker API.
 
 The first runs found these problems. The host checks caught the first four:
 
