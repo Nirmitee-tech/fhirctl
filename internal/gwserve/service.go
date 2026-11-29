@@ -20,6 +20,8 @@ package gwserve
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -97,6 +99,7 @@ type Service struct {
 	keyID  string
 
 	running chan struct{}
+	cursors map[string]*cursor // paging state, held here; the agent sees only the ID
 
 	mu    sync.Mutex
 	calls []time.Time // call times in the last day, for per-minute and per-day limits
@@ -151,7 +154,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if cfg.ByteCap == 0 {
 		cfg.ByteCap = DefaultByteCap
 	}
-	return &Service{cfg: cfg, agent: a, caller: caller, keyID: gwlog.HMACKeyID(cfg.HMACKey), running: make(chan struct{}, cfg.Concurrent)}, nil
+	return &Service{cfg: cfg, agent: a, caller: caller, keyID: gwlog.HMACKeyID(cfg.HMACKey), running: make(chan struct{}, cfg.Concurrent), cursors: map[string]*cursor{}}, nil
 }
 
 // Tools returns the fixed tools.
@@ -252,7 +255,7 @@ func (s *Service) call(ctx context.Context, name string, args json.RawMessage, n
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	c := &compartment{base: s.cfg.UpstreamBase, bound: bound, nonPatient: map[string]bool{}}
+	c := &compartment{base: s.cfg.UpstreamBase, bound: bound, nonPatient: map[string]bool{}, binding: b.ID}
 	for _, t := range s.agent.NonPatientTypes {
 		c.nonPatient[t] = true
 	}
@@ -375,7 +378,29 @@ type searchArgs struct {
 	ResourceType *string `json:"resourceType"`
 	Query        *string `json:"query"`
 	Count        *int    `json:"count"`
+	Cursor       *string `json:"cursor"`
 }
+
+// cursor is one search's paging state. The agent gets only its random ID, so
+// it never sends an upstream URL (R-B6). A page re-runs the upstream search
+// and skips what earlier pages released.
+type cursor struct {
+	t, q, binding string
+	limit, offset int
+	made          time.Time
+}
+
+// Paging limits (judgement, not measured).
+const (
+	cursorLife = 15 * time.Minute
+	maxCursors = 100
+)
+
+// revokeEvery is how often a long fetch checks for a revoke (R-C9: an
+// in-flight search stops returning data within 1 second).
+const revokeEvery = 250 * time.Millisecond
+
+var errRevokedMidway = errors.New("revoked during the call")
 
 // errStop ends an upstream search early.
 var errStop = errors.New("stop")
@@ -391,6 +416,17 @@ func (s *Service) search(ctx context.Context, raw json.RawMessage, c *compartmen
 	limit := s.agent.Limits.MaxPerCall
 	if a.Count != nil {
 		limit = *a.Count
+	}
+	offset := 0
+	if a.Cursor != nil {
+		cur := s.takeCursor(*a.Cursor, t, q, c.binding)
+		if cur == nil {
+			o := refused(MsgCursor, "cursor")
+			o.fields = f
+			return o
+		}
+		offset, limit = cur.offset, cur.limit
+		f["page_offset"] = strconv.Itoa(offset)
 	}
 	if err := s.agent.CheckRead(t); err != nil {
 		o := refused(MsgType, "type")
@@ -426,7 +462,12 @@ func (s *Service) search(ctx context.Context, raw json.RawMessage, c *compartmen
 		// A patient outside the set returns nothing, as if it had no records.
 		return s.envelope(nil, f, -1)
 	}
-	kept, withheld, err := s.fetch(ctx, t, params, limit, c, 0)
+	kept, withheld, more, err := s.page(ctx, t, params, limit, offset, c)
+	if errors.Is(err, errRevokedMidway) {
+		o := refused(MsgRevoked, "revoked")
+		o.fields = f
+		return o
+	}
 	if errors.Is(err, errTooLarge) {
 		o := refused(MsgTooLarge, "response-cap")
 		o.fields = f
@@ -440,7 +481,78 @@ func (s *Service) search(ctx context.Context, raw json.RawMessage, c *compartmen
 	if withheld > 0 {
 		f["withheld"] = strconv.Itoa(withheld)
 	}
-	return s.envelope(kept, f, -1)
+	out := s.envelope(kept, f, -1)
+	if more {
+		next := s.putCursor(&cursor{t: t, q: q, binding: c.binding, limit: limit, offset: offset + len(kept), made: s.cfg.Now()})
+		out = withNext(out, next)
+	}
+	return out
+}
+
+// page runs the search and returns up to limit released resources after
+// skipping offset of them, and whether more were released after those.
+func (s *Service) page(ctx context.Context, t string, params []policy.Param, limit, offset int, c *compartment) ([]item, int, bool, error) {
+	kept, withheld, err := s.fetch(ctx, t, params, offset+limit+1, c, 0)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	if offset >= len(kept) {
+		return nil, withheld, false, nil
+	}
+	kept = kept[offset:]
+	more := len(kept) > limit
+	if more {
+		kept = kept[:limit]
+	}
+	return kept, withheld, more, nil
+}
+
+func (s *Service) putCursor(c *cursor) string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	id := hex.EncodeToString(b)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.cfg.Now()
+	for k, o := range s.cursors {
+		if now.Sub(o.made) > cursorLife {
+			delete(s.cursors, k)
+		}
+	}
+	if len(s.cursors) >= maxCursors {
+		for k := range s.cursors { // drop any one; the oldest is not tracked
+			delete(s.cursors, k)
+			break
+		}
+	}
+	s.cursors[id] = c
+	return id
+}
+
+// takeCursor returns and removes the cursor id names, if it exists, is fresh,
+// and was made for this search and binding. A crafted value (an upstream URL,
+// another session's cursor) is never found.
+func (s *Service) takeCursor(id, t, q, binding string) *cursor {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.cursors[id]
+	if c == nil || c.t != t || c.q != q || c.binding != binding || s.cfg.Now().Sub(c.made) > cursorLife {
+		return nil
+	}
+	delete(s.cursors, id)
+	return c
+}
+
+func withNext(o outcome, next string) outcome {
+	var env map[string]any
+	if json.Unmarshal(o.result.Structured, &env) != nil {
+		return o
+	}
+	env["next"] = next
+	b, _ := json.Marshal(env)
+	o.result.Text, o.result.Structured = string(b), b
+	o.fields["next_page"] = "yes"
+	return o
 }
 
 func (s *Service) paramFields(f map[string]string, params []policy.Param) {
@@ -493,8 +605,15 @@ func (s *Service) fetch(ctx context.Context, t string, params []policy.Param, li
 	}
 	var kept []item
 	withheld, bytesRead, seen := 0, 0, 0
+	lastCheck := time.Now()
 	_, err := s.cfg.Upstream.Search(ctx, t, up, func(raw []byte) error {
 		seen++
+		if c.binding != "" && time.Since(lastCheck) >= revokeEvery {
+			lastCheck = time.Now()
+			if revoked, err := s.cfg.Revoke.Revoked(s.cfg.Agent, c.binding); err != nil || revoked {
+				return errRevokedMidway
+			}
+		}
 		bytesRead += len(raw)
 		if byteCap > 0 && (bytesRead > byteCap || seen > s.cfg.CountCap) {
 			return errCap

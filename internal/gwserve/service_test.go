@@ -333,7 +333,8 @@ func TestSearchStaysInsideBinding(t *testing.T) {
 	if rec := r.log.last(); rec.Fields["withheld"] != "2" {
 		t.Errorf("withheld not logged: %+v", rec.Fields)
 	}
-	if q := r.up.queries[0]; q["_count"][0] != "3" || q["patient"][0] != "Patient/A" {
+	// One more than the page, to learn whether a next page exists.
+	if q := r.up.queries[0]; q["_count"][0] != "4" || q["patient"][0] != "Patient/A" {
 		t.Errorf("upstream query %v", q)
 	}
 	res, m = r.call(t, ToolSearch, `{"resourceType":"Observation","query":"patient=B"}`)
@@ -940,5 +941,124 @@ func TestResponseAndConcurrencyCaps(t *testing.T) {
 	wg.Wait()
 	if res := b.svc.Call(context.Background(), ToolRead, json.RawMessage(`{"resourceType":"Observation","id":"o1"}`)); res.IsError {
 		t.Fatalf("after the others finished: %s", res.Text)
+	}
+}
+
+// T47: a search with more released records than one page returns the
+// filtered total of the page and an opaque cursor; the cursor gets the next
+// page; a crafted upstream URL, a reused cursor, or a cursor for another
+// search is refused. Upstream totals and links never reach the agent.
+func TestPagingWithCursor(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "agent-1", nil)
+	var all []string
+	for i := 0; i < 7; i++ {
+		all = append(all, obs(fmt.Sprint("o", i), "A", ""))
+		if i == 2 {
+			all = append(all, obs("x", "B", "")) // withheld, never counted
+		}
+	}
+	r.up.search["Observation"] = all
+	q := `"resourceType":"Observation","query":"patient=A"`
+	res, m := r.call(t, ToolSearch, `{`+q+`,"count":3}`)
+	if res.IsError || len(resources(m)) != 3 || m["total"].(float64) != 3 {
+		t.Fatalf("page 1: %s", res.Text)
+	}
+	next, _ := m["next"].(string)
+	if len(next) != 32 || strings.Contains(next, "http") {
+		t.Fatalf("cursor %q", next)
+	}
+	if strings.Contains(res.Text, "Bundle") || strings.Contains(res.Text, `"link"`) {
+		t.Fatalf("upstream paging leaked: %s", res.Text)
+	}
+	var ids []string
+	collect := func(m map[string]any) {
+		for _, x := range resources(m) {
+			ids = append(ids, x.(map[string]any)["id"].(string))
+		}
+	}
+	collect(m)
+	for page := 2; next != ""; page++ {
+		res, m = r.call(t, ToolSearch, fmt.Sprintf(`{%s,"cursor":%q}`, q, next))
+		if res.IsError {
+			t.Fatalf("page %d: %s", page, res.Text)
+		}
+		collect(m)
+		next, _ = m["next"].(string)
+		if page > 5 {
+			t.Fatal("paging did not end")
+		}
+	}
+	if strings.Join(ids, ",") != "o0,o1,o2,o3,o4,o5,o6" {
+		t.Fatalf("pages gave %v", ids)
+	}
+
+	_, m = r.call(t, ToolSearch, `{`+q+`,"count":3}`)
+	used, _ := m["next"].(string)
+	r.call(t, ToolSearch, fmt.Sprintf(`{%s,"cursor":%q}`, q, used))
+	for _, bad := range []string{
+		"http://up.example/Observation?patient=B&_getpages=abc",
+		"http://up.example/fhir?_getpages=1&_getpagesoffset=0",
+		used, // already used
+	} {
+		res, _ := r.call(t, ToolSearch, fmt.Sprintf(`{%s,"cursor":%q}`, q, bad))
+		wantErr(t, res, MsgCursor)
+	}
+	_, m = r.call(t, ToolSearch, `{`+q+`,"count":3}`)
+	other, _ := m["next"].(string)
+	res, _ = r.call(t, ToolSearch, fmt.Sprintf(`{"resourceType":"Observation","query":"patient=A&code=x","cursor":%q}`, other))
+	wantErr(t, res, MsgCursor)
+	if rec := r.log.last(); rec.Reason != "cursor" {
+		t.Fatalf("log %+v", rec)
+	}
+}
+
+// slowUpstream sends records slowly and revokes after the first few.
+type slowUpstream struct {
+	fakeUpstream
+	rv *flagRevoker
+}
+
+func (u *slowUpstream) Search(ctx context.Context, t string, params map[string][]string, fn func([]byte) error) (int, error) {
+	for i := 0; i < 400; i++ {
+		if i == 3 {
+			u.rv.set()
+		}
+		time.Sleep(5 * time.Millisecond)
+		// Other patients' records: all withheld, so the fetch keeps reading.
+		if err := fn([]byte(obs(fmt.Sprint("s", i), "B", ""))); err != nil {
+			return i, err
+		}
+	}
+	return 400, nil
+}
+
+type flagRevoker struct {
+	mu sync.Mutex
+	on bool
+}
+
+func (f *flagRevoker) set() { f.mu.Lock(); f.on = true; f.mu.Unlock() }
+func (f *flagRevoker) Revoked(string, string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.on, nil
+}
+
+// T22a: a revoke during a long search stops it within 1 second and returns
+// no data. The search would otherwise run for 2 seconds.
+func TestRevokeStopsInFlightSearch(t *testing.T) {
+	t.Parallel()
+	rv := &flagRevoker{}
+	up := &slowUpstream{rv: rv}
+	r := newRig(t, "agent-1", func(c *Config) { c.Upstream = up; c.Revoke = rv; c.Concurrent = 1 })
+	start := time.Now()
+	res, _ := r.call(t, ToolSearch, `{"resourceType":"Observation","query":"patient=A"}`)
+	took := time.Since(start)
+	if !res.IsError || !strings.Contains(res.Text, MsgRevoked) {
+		t.Fatalf("got %s", res.Text)
+	}
+	if took > time.Second {
+		t.Fatalf("stopped after %v", took)
 	}
 }

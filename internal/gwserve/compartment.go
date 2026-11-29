@@ -24,6 +24,7 @@ type compartment struct {
 	base       string
 	bound      map[string]bool // Patient ids
 	nonPatient map[string]bool
+	binding    string // the session's binding ID, for paging and revoke checks
 }
 
 func (c *compartment) normalise(ref string) string {

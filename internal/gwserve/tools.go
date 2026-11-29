@@ -33,6 +33,7 @@ const (
 	MsgNoBinding    = "This agent has no active binding."
 	MsgInbox        = "The inbox service is not running, so the gateway is not serving calls."
 	MsgLogFailed    = "The gateway could not record this call, so it returned nothing."
+	MsgCursor       = "This cursor is not known for this search. Run the search again without a cursor."
 )
 
 const envelopeSchema = `{"type":"object","properties":{` +
@@ -47,9 +48,10 @@ var tools = []mcp.Tool{
 	{
 		Name: ToolSearch,
 		Description: "Search one FHIR resource type for the bound patient. The query must name the bound patient through a patient parameter, such as patient=123. " +
-			"Results are filtered, masked and scrubbed by the gateway policy. " + NoPHISentence,
+			"Results are filtered, masked and scrubbed by the gateway policy. When next is set, call again with the same resourceType and query and cursor set to next for the following page. " + NoPHISentence,
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-			`"resourceType":{"type":"string"},"query":{"type":"string"},"count":{"type":"integer","minimum":1}},` +
+			`"resourceType":{"type":"string"},"query":{"type":"string"},"count":{"type":"integer","minimum":1},` +
+			`"cursor":{"type":"string","description":"The next value from the previous page of this same search."}},` +
 			`"required":["resourceType","query"],"additionalProperties":false}`),
 		OutputSchema: json.RawMessage(envelopeSchema),
 	},
