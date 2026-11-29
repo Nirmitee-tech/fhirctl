@@ -1,0 +1,27 @@
+name: linux-trial
+# Installs and runs the gateway as an admin does, on a throwaway Ubuntu
+# runner with systemd and real separate users (test/linuxtrial/trial.sh).
+# Non-blocking: it records what passes on a real machine.
+on:
+  push:
+    paths: ['cmd/**', 'internal/**', 'deploy/**', 'test/linuxtrial/**', '.github/workflows/linux-trial.yml']
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26.x', check-latest: true }
+      - name: Build fhirctl as the release does, and the upstream helper
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o /tmp/fhirctl ./cmd/fhirctl
+          go build -o /tmp/upstream ./test/linuxtrial/upstream
+      - name: Run the trial as root
+        run: sudo RESULTS=/tmp/linuxtrial-results.txt bash test/linuxtrial/trial.sh /tmp/fhirctl /tmp/upstream "$USER"
+      - name: Report
+        if: always()
+        run: |
+          { echo "## Linux trial (Ubuntu runner, systemd, real users)"; sed 's/^/    /' /tmp/linuxtrial-results.txt; } >> "$GITHUB_STEP_SUMMARY"
