@@ -27,6 +27,11 @@ type sudoList struct {
 	Defaults    []string            // entries that apply to every command
 	CmdDefaults map[string][]string // command path -> entries from Defaults!<path>
 	Rules       []sudoRule
+	// RS is set when /usr/bin/sudo is sudo-rs (Ubuntu 26.04 default). sudo-rs
+	// has no requiretty setting and refuses a sudoers line naming it, and it
+	// never asks for a terminal, so the !requiretty line is not required.
+	// Measured on the CI runner, 29 Nov 2026, sudo-rs 0.2.13.
+	RS bool
 }
 
 // splitDefaults splits "a, b=\"x, y\", c" on commas outside quotes.
@@ -189,7 +194,7 @@ func launcherProblems(l sudoList, s *Settings) []string {
 		probs = append(probs, "The launcher rule carries SETENV, which lets the caller pass environment variables. Remove it.")
 	}
 	probs = append(probs, envProblems(append(append([]string{}, l.Defaults...), l.CmdDefaults[s.LauncherPath]...))...)
-	tty := false
+	tty := l.RS
 	for _, d := range l.CmdDefaults[s.LauncherPath] {
 		tty = tty || d == "!requiretty"
 	}
@@ -204,7 +209,15 @@ func (e *env) sudoList(user string) (sudoList, error) {
 	if r.Err != nil || (r.Exit != 0 && !strings.Contains(string(r.Stdout), "is not allowed to run sudo")) {
 		return sudoList{}, fmt.Errorf("could not list the sudo rules of %s with /usr/bin/sudo -l -U (exit %d). Run install as root", user, r.Exit)
 	}
-	return parseSudoList(string(r.Stdout)), nil
+	l := parseSudoList(string(r.Stdout))
+	v := e.o.Run(e.ctx, "/usr/bin/sudo", "--version")
+	l.RS = v.Err == nil && v.Exit == 0 && isSudoRS(string(v.Stdout))
+	return l, nil
+}
+
+// isSudoRS reports whether sudo --version output names sudo-rs.
+func isSudoRS(version string) bool {
+	return strings.HasPrefix(strings.TrimSpace(version), "sudo-rs ")
 }
 
 // localUsers lists local users with their IDs.

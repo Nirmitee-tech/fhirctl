@@ -62,6 +62,14 @@ func TestLauncherRules(t *testing.T) {
 	}
 	for name, tc := range cases {
 		p := launcherProblems(parseSudoList(tc.out), tc.s)
+		if name == "sudo, without requiretty" {
+			// sudo-rs has no requiretty setting, so the line is not required.
+			l := parseSudoList(tc.out)
+			l.RS = true
+			if q := launcherProblems(l, tc.s); len(q) != 0 {
+				t.Errorf("sudo-rs without requiretty: %q", q)
+			}
+		}
 		if tc.want == "" && len(p) != 0 || tc.want != "" && !strings.Contains(strings.Join(p, "|"), tc.want) {
 			t.Errorf("%s: want %q, got %q", name, tc.want, p)
 		}
@@ -275,5 +283,18 @@ func TestInstallSudoLauncher(t *testing.T) {
 	f.Cmd("", 1, "/usr/bin/sudo", "-n", "-l", "-U", "fhgw-agent")
 	if cs, _ := c.Install(context.Background()); !strings.Contains(failed(cs, "sudo-rules"), "could not list") {
 		t.Fatal(dump(cs))
+	}
+}
+
+func TestIsSudoRS(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]bool{
+		"sudo-rs 0.2.13-0ubuntu1.2\n": true,
+		"Sudo version 1.9.15p5\n":     false,
+		"":                            false,
+	} {
+		if isSudoRS(in) != want {
+			t.Errorf("%q: want %v", in, want)
+		}
 	}
 }
