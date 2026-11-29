@@ -140,6 +140,16 @@ func (e *StatusError) Error() string {
 
 func retryable(code int) bool { return code == 429 || code >= 500 }
 
+// retryableFor adds 409 for PUT. fhirctl's PUT carries no If-Match, so a 409
+// is not a version conflict. HAPI returns 409 (HAPI-0825) when two writes of
+// the same client-assigned ID meet, for example a resumed import while the
+// killed run's last request is still being processed (seen in the HAPI CI
+// test, 29 Nov 2026). A PUT by ID is safe to repeat. A server that answers
+// 409 for a lasting reason costs MaxRetries extra requests, then fails.
+func retryableFor(method string, code int) bool {
+	return retryable(code) || (code == 409 && method == http.MethodPut)
+}
+
 func (c *Client) do(ctx context.Context, method, u string, body []byte) ([]byte, error) {
 	b, _, err := c.doHeader(ctx, method, u, body)
 	return b, err
@@ -200,7 +210,7 @@ func (c *Client) doHeader(ctx context.Context, method, u string, body []byte) ([
 				return nil, nil, err
 			}
 			continue
-		case (retryable(resp.StatusCode) || rerr != nil) && attempt < c.MaxRetries:
+		case (retryableFor(method, resp.StatusCode) || rerr != nil) && attempt < c.MaxRetries:
 			wait := backoff(attempt)
 			if ra, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && ra >= 0 {
 				wait = time.Duration(ra) * time.Second

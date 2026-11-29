@@ -329,3 +329,31 @@ func TestSameOrigin(t *testing.T) {
 		t.Error("redactQuery")
 	}
 }
+
+// A 409 on PUT (two writes of one client-assigned ID meeting) is retried, and
+// the record is written. A 409 on any other method is not retried.
+func TestRetryOn409ForPutOnly(t *testing.T) {
+	t.Parallel()
+	s := fhirtest.New()
+	defer s.Close()
+	var calls atomic.Int64
+	s.SetFail(func(*http.Request) (int, string) {
+		if calls.Add(1) == 1 {
+			return 409, ""
+		}
+		return 0, ""
+	})
+	if err := client(s, nil).Put(context.Background(), []byte(`{"resourceType":"Patient","id":"a"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if s.Count("Patient") != 1 || s.Requests.Load() != 2 {
+		t.Fatalf("count %d requests %d", s.Count("Patient"), s.Requests.Load())
+	}
+	g := fhirtest.New()
+	defer g.Close()
+	g.SetFail(func(*http.Request) (int, string) { return 409, "" })
+	var se *StatusError
+	if _, err := client(g, nil).Read(context.Background(), "Patient", "x"); !errors.As(err, &se) || se.Status != 409 || g.Requests.Load() != 1 {
+		t.Fatalf("GET 409: %v, %d requests", err, g.Requests.Load())
+	}
+}

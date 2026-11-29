@@ -72,12 +72,12 @@ The `multiuser` CI job runs on GitHub's Ubuntu runner. It creates real agent, ga
 
 ## Full install on a clean Linux machine (measured 29 Nov 2026)
 
-The `linux-trial` CI job runs `test/linuxtrial/trial.sh` as root on a throwaway GitHub runner. The runner was Ubuntu 26.04.1 with systemd and sudo-rs 0.2.13. The script installs the gateway as an admin does, with real separate users. The upstream is the test FHIR server on the same machine, with TLS and a token. All 16 steps passed:
+The `linux-trial` CI job runs `test/linuxtrial/trial.sh` as root on two throwaway systems. The first is the GitHub runner itself: Ubuntu 26.04.1 with systemd and sudo-rs 0.2.13. The second is AlmaLinux 9.9, a RHEL-family system, with classic sudo 1.9.17. It runs in a container booted with systemd on the same runner, so its kernel is the runner's. The script installs the gateway as an admin does, with real separate users. The upstream is the test FHIR server on the same machine, with TLS and a token. All 16 steps passed on both systems:
 
 - `gateway install` passes as root, for the socket launcher and for the sudo launcher.
 - systemd runs the inbox service and the gateway from the units in `deploy/systemd`.
 - As the agent user, an unbound call is refused, and a bound read returns only the allowed field.
-- A user who is not the agent is refused by the running gateway.
+- A user who is not the agent is refused by the running gateway, with the message "This OS user is not an agent of this gateway."
 - A revoke refuses the next call, and the admin's lift restores it.
 - When the inbox service stops, the next call is refused within 2 seconds. It took 16 ms.
 - A failed startup check exits with code 78, and systemd does not restart it.
@@ -94,12 +94,17 @@ The first runs found these problems. The host checks caught the first four:
 - `gateway bind` keeps a copy in the signer's home folder. A signer with no home folder must pass `--keep`.
 - A lift written by root is refused, because root is not in the revokers group. The admin signs lifts as the admin user.
 
+- A caller who is not the agent saw a broken connection and no reason. The gateway now sends one JSON-RPC error line before it closes.
+
 What this does not show:
 
-- A caller who is not the agent sees a broken connection, not a clear refusal message.
 - The upstream ran on the same machine. A real upstream on another host was not tested.
+- AlmaLinux ran in a container. Red Hat Enterprise Linux itself and a full RHEL virtual machine were not tested.
 
 What has not been tested yet:
-- RHEL, and macOS with separate users.
-- The gateway running under launchd.
+- macOS with separate users, and the gateway running under launchd.
 - Real desktop MCP clients.
+
+## The HAPI kill-and-resume test (fixed 29 Nov 2026)
+
+This test failed once in CI on 28 Nov and again on 29 Nov. The error file showed the cause. HAPI was still processing the killed run's last write when the resumed run wrote the same record. HAPI answered 409 (HAPI-0825, two writes of one client-assigned ID). fhirctl now retries a 409 on PUT, because its PUT carries no If-Match and is safe to repeat.
