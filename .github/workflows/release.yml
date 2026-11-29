@@ -23,6 +23,14 @@ jobs:
           go test -count=1 -race ./...
       - uses: sigstore/cosign-installer@v3
       - uses: anchore/sbom-action/download-syft@v0
+      - name: Build the release binaries and refuse any test-only build tag
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: build --clean
+      - name: No release binary carries the gatewayfake tag
+        run: sh scripts/check-no-test-tags.sh dist
       - name: GoReleaser
         uses: goreleaser/goreleaser-action@v6
         with:

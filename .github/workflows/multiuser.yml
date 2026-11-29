@@ -95,3 +95,70 @@ jobs:
         run: |
           cd /tmp/mu
           ! grep -E -- '--- (FAIL|SKIP)' launch.out gwserve.out gwlog.out inboxd.out hostcheck.out
+
+  # macOS: the same tests with real users made by dscl. New on 29 Nov 2026 and
+  # not yet seen passing, so it does not block the build until it has.
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26.x', check-latest: true }
+      - name: Create the users and the inbox groups
+        run: |
+          uid=450
+          for u in fhgw-gw fhgw-agent fhgw-other fhgw-binder fhgw-binder2; do
+            while dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "$uid"; do uid=$((uid + 1)); done
+            sudo dscl . -create "/Users/$u"
+            sudo dscl . -create "/Users/$u" UniqueID "$uid"
+            sudo dscl . -create "/Users/$u" PrimaryGroupID 20
+            sudo dscl . -create "/Users/$u" UserShell /usr/bin/false
+            sudo dscl . -create "/Users/$u" NFSHomeDirectory /var/empty
+          done
+          for g in fhirctl-binders fhirctl-revokers fhirctl-approvers; do sudo dseditgroup -o create "$g"; done
+          for u in fhgw-gw fhgw-binder fhgw-binder2 "$USER"; do sudo dseditgroup -o edit -a "$u" -t user fhirctl-binders; done
+          for u in fhgw-gw "$USER"; do sudo dseditgroup -o edit -a "$u" -t user fhirctl-revokers; done
+          id fhgw-gw fhgw-agent fhgw-other fhgw-binder fhgw-binder2
+          sw_vers
+      - name: Lay out the inbox state folder
+        run: |
+          S=/var/db/fhirctl-mu
+          sudo install -d -o fhgw-gw -g staff -m 0711 "$S" "$S/inbox"
+          sudo install -d -o fhgw-gw -g fhirctl-binders -m 3770 "$S/inbox/bindings"
+          sudo install -d -o fhgw-gw -g fhirctl-revokers -m 3770 "$S/inbox/revoke"
+      - name: Build the multi-user test binaries
+        run: |
+          sudo install -d -m 0755 /tmp/mu
+          sudo chown "$USER" /tmp/mu
+          for p in gwserve gwlog gwbind inboxd hostcheck launch; do
+            go test -c -tags multiuser -o "/tmp/mu/$p.test" "./internal/$p"
+            chmod 0755 "/tmp/mu/$p.test"
+          done
+          printf '%s\n' \
+            'fhgw-agent ALL=(fhgw-gw) NOPASSWD: /private/tmp/mu/launch.test' \
+            'fhgw-other ALL=(fhgw-gw) NOPASSWD: /private/tmp/mu/launch.test' \
+            'fhgw-agent ALL=(fhgw-gw) NOPASSWD: /tmp/mu/launch.test' \
+            'fhgw-other ALL=(fhgw-gw) NOPASSWD: /tmp/mu/launch.test' \
+            | sudo tee /etc/sudoers.d/fhirctl-mu >/dev/null
+          sudo chmod 0440 /etc/sudoers.d/fhirctl-mu
+          sudo visudo -cf /etc/sudoers.d/fhirctl-mu
+      - name: Run every part
+        run: |
+          cd /tmp/mu
+          ./launch.test -test.v -test.count=1 -test.run 'Multiuser' >launch.out 2>&1 || true
+          FHIRCTL_TEST_AGENT_USER=fhgw-agent ./gwserve.test -test.v -test.count=1 -test.run 'RealCaller' >gwserve.out 2>&1 || true
+          FHIRCTL_MU_AGENT=fhgw-agent ./gwlog.test -test.v -test.count=1 -test.run 'Multiuser' >gwlog.out 2>&1 || true
+          sudo env FHIRCTL_MU_STATE=/var/db/fhirctl-mu FHIRCTL_MU_GATEWAY=fhgw-gw FHIRCTL_MU_BINDER=fhgw-binder \
+            FHIRCTL_MU_BINDER2=fhgw-binder2 FHIRCTL_MU_AGENT=fhgw-agent \
+            ./inboxd.test -test.v -test.count=1 -test.run 'Multiuser' >inboxd.out 2>&1 || true
+          sudo env FHIRCTL_MU_AGENT=fhgw-agent FHIRCTL_MU_GATEWAY=fhgw-gw FHIRCTL_MU_ADMIN="$USER" \
+            ./hostcheck.test -test.v -test.count=1 -test.run 'Multiuser' >hostcheck.out 2>&1 || true
+          {
+            echo "## Multi-user tests (macOS)"
+            for p in launch gwserve gwlog inboxd hostcheck; do
+              echo "### $p"; grep -E -- '^\s*--- (PASS|FAIL|SKIP)' "$p.out" | sed 's/^/    /' || echo "    no test ran"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          for p in launch gwserve gwlog inboxd hostcheck; do echo "=== $p"; grep -B5 -E -- '--- FAIL' "$p.out" | head -60; done
+          ! grep -E -- '--- (FAIL|SKIP)' launch.out gwserve.out gwlog.out inboxd.out hostcheck.out
