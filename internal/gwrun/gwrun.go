@@ -236,6 +236,7 @@ type Gateway struct {
 	HMACKey []byte
 	Up      gwcore.Upstream
 	Log     gwcore.LogWriter
+	Shared  *gwlog.Client // limits, session records and the session cap, in inboxd
 	Heart   gwcore.Heartbeat
 	Errw    io.Writer
 
@@ -254,6 +255,9 @@ func Open(ctx context.Context, d *Deployment, s Seams, hc gwcore.HostChecker, er
 	if err := Gate(hc.Check(ctx), nil, errw); err != nil {
 		return nil, err
 	}
+	if err := OneLoginPerAgent(d.Policy); err != nil {
+		return nil, err
+	}
 	key, err := ReadHexKey(d.Settings.Log.HMACKey, 32)
 	if err != nil {
 		return nil, err
@@ -265,6 +269,7 @@ func Open(ctx context.Context, d *Deployment, s Seams, hc gwcore.HostChecker, er
 	l := d.Layout()
 	g := &Gateway{D: d, S: s, HMACKey: key, Up: up, Errw: errw,
 		Log:      &gwlog.Client{Socket: gwlog.SocketPath(l.State)},
+		Shared:   &gwlog.Client{Socket: gwlog.SocketPath(l.State)},
 		Heart:    &inboxd.HeartbeatFile{OS: s.Inbox, Layout: l},
 		bindings: &inboxd.BindingStore{OS: s.Inbox, Layout: l, Config: d.Config, Policy: d.Policy},
 		revokes:  &inboxd.RevokeStore{OS: s.Inbox, Layout: l, Config: d.Config, Policy: d.Policy, ReadOnly: true},
@@ -331,6 +336,10 @@ func (g *Gateway) Session(ctx context.Context, id gwcore.IdentitySource) (*gwser
 	if err != nil {
 		return nil, err
 	}
+	var shared gwserve.Shared
+	if g.Shared != nil { // a nil *Client in the interface would not be nil
+		shared = g.Shared
+	}
 	return gwserve.New(ctx, gwserve.Config{
 		Policy:       g.D.Policy,
 		PolicyHash:   g.D.PolicyHash,
@@ -344,8 +353,12 @@ func (g *Gateway) Session(ctx context.Context, id gwcore.IdentitySource) (*gwser
 		UpstreamBase: g.D.Settings.Upstream.BaseURL,
 		HMACKey:      g.HMACKey,
 		Now:          g.S.Now,
+		Shared:       shared,
 	})
 }
+
+// ErrSessionCap is the agent's concurrent-session cap reached.
+var ErrSessionCap = errors.New("this agent already has the most sessions it may have open at once (4 by default); close one and try again")
 
 type fixedCaller struct{ c gwcore.Caller }
 
@@ -359,6 +372,17 @@ func (g *Gateway) Serve(ctx context.Context, id gwcore.IdentitySource, r io.Read
 	svc, err := g.Session(ctx, id)
 	if err != nil {
 		return err
+	}
+	if g.Shared != nil {
+		hold, err := g.Shared.Open(ctx, svc.Agent())
+		if errors.Is(err, gwlog.ErrSessionCap) {
+			return ErrSessionCap
+		}
+		// With inboxd unreachable the session still starts, so the agent gets
+		// a plain refusal on each call: every call needs the shared counters.
+		if err == nil {
+			defer hold.Close()
+		}
 	}
 	srv := &mcp.Server{Name: "fhirctl-gateway", Version: Version, H: svc}
 	return srv.Serve(ctx, r, w)
@@ -431,11 +455,25 @@ func (l *LogService) Run(ctx context.Context) error {
 	stop := context.AfterFunc(ctx, func() { l.L.Close() })
 	defer stop()
 	defer l.W.Close()
-	return (&gwlog.Server{W: l.W, OS: l.OS, GatewayUID: l.UID, Refused: l.Refused}).Serve(l.L)
+	return (&gwlog.Server{W: l.W, OS: l.OS, GatewayUID: l.UID, Refused: l.Refused, Counters: &gwlog.Counters{}}).Serve(l.L)
 }
 
 // Close stops the listener and the writer without Run.
 func (l *LogService) Close() {
 	l.L.Close()
 	l.W.Close()
+}
+
+// ErrSharedLogin is a policy with more than one agent on a deployment that has
+// one upstream login.
+var ErrSharedLogin = errors.New("this deployment has one upstream login (credential_file), and the policy lists more than one agent; the FHIR server could not tell their calls apart. Run one deployment per agent")
+
+// OneLoginPerAgent refuses a policy whose agents would share the one upstream
+// login a deployment has (R-V16). The policy's single_agent mark is not yet
+// read here: what it should allow is an open question in the plan.
+func OneLoginPerAgent(p *policy.Policy) error {
+	if p != nil && len(p.Agents) > 1 {
+		return fmt.Errorf("%w (%d agents)", ErrSharedLogin, len(p.Agents))
+	}
+	return nil
 }

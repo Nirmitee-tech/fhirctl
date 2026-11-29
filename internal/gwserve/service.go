@@ -72,8 +72,22 @@ type Config struct {
 	CountCap     int // most records a count may read
 	ByteCap      int // most bytes a count may read
 	ResponseCap  int // most upstream bytes a read or search may return
-	Concurrent   int // most calls running at once in this session
+	// Shared holds the limits and session records every gateway process of
+	// the deployment shares (inboxd). When nil, this process counts alone,
+	// which is right only for one process (--dev and tests).
+	Shared     Shared
+	Concurrent int // most calls running at once in this session
 }
+
+// Shared is the shared counter store (gwlog.Client in a real gateway).
+type Shared interface {
+	Take(ctx context.Context, agent string, perMinute, perDay int) error
+	Session(ctx context.Context, agent, binding string, bindingEnd time.Time) (string, bool, error)
+}
+
+// ErrSharedLimit is what Shared.Take returns when a limit is used up. Any
+// other error means the counters could not be reached.
+var ErrSharedLimit = gwlog.ErrLimit
 
 // Service is the mcp.Handler for one gateway process.
 type Service struct {
@@ -146,6 +160,9 @@ func (s *Service) Tools() []mcp.Tool { return Tools() }
 // Caller is who this process serves.
 func (s *Service) Caller() gwcore.Caller { return s.caller }
 
+// Agent is the policy agent this session serves.
+func (s *Service) Agent() string { return s.cfg.Agent }
+
 // KeyID names the HMAC key used in the log.
 func (s *Service) KeyID() string { return s.keyID }
 
@@ -179,7 +196,11 @@ func (s *Service) Call(ctx context.Context, name string, args json.RawMessage) m
 		out = refused(MsgBusy, "concurrency")
 	}
 	rec.Decision, rec.Reason = out.decision, out.reason
+	sess := rec.Fields["session"]
 	rec.Fields = out.fields
+	if sess != "" {
+		rec.Fields["session"] = sess
+	}
 	rec.Fields["policy_hash"] = s.cfg.PolicyHash
 	rec.Fields["hmac_key_id"] = s.keyID
 	rec.Fields["base_url"] = s.cfg.UpstreamBase
@@ -208,7 +229,19 @@ func (s *Service) call(ctx context.Context, name string, args json.RawMessage, n
 	if err != nil || revoked {
 		return refused(MsgRevoked, "revoked")
 	}
-	if !s.take(now) {
+	if s.cfg.Shared != nil {
+		if err := s.cfg.Shared.Take(ctx, s.cfg.Agent, s.agent.Limits.PerMinute, s.agent.Limits.PerDay); err != nil {
+			if errors.Is(err, ErrSharedLimit) {
+				return refused(MsgLimit, "limit")
+			}
+			return refused(MsgInbox, "counters-unavailable")
+		}
+		id, _, err := s.cfg.Shared.Session(ctx, s.cfg.Agent, b.ID, b.NotAfter)
+		if err != nil {
+			return refused(MsgInbox, "counters-unavailable")
+		}
+		rec.Fields = map[string]string{"session": id}
+	} else if !s.take(now) {
 		return refused(MsgLimit, "limit")
 	}
 	bound := map[string]bool{}

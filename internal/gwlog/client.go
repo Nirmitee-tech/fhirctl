@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"time"
 
@@ -96,4 +97,80 @@ func (c *Client) PruneCommit(ctx context.Context, signedCP []byte) (Range, error
 		return Range{}, errors.New(rep.Error)
 	}
 	return *rep.Removed, nil
+}
+
+// ErrLimit is a shared per-minute or per-day limit used up.
+var ErrLimit = errors.New("limit")
+
+// ErrSessionCap is the agent's concurrent-session cap reached.
+var ErrSessionCap = errors.New("session-cap")
+
+func (c *Client) timeout() time.Duration {
+	if c.Timeout > 0 {
+		return c.Timeout
+	}
+	return CallTimeout
+}
+
+// Take counts one call against the agent's shared limits. It returns
+// ErrLimit when a limit is used up, and another error when the counters
+// cannot be reached; the caller must refuse the call either way.
+func (c *Client) Take(ctx context.Context, agent string, perMinute, perDay int) error {
+	rep, err := c.call(ctx, wireRequest{Op: "take", Agent: agent, PerMinute: perMinute, PerDay: perDay}, c.timeout())
+	if err != nil {
+		return err
+	}
+	if !rep.OK {
+		if rep.Error == "limit" {
+			return ErrLimit
+		}
+		return errors.New(rep.Error)
+	}
+	return nil
+}
+
+// Session returns the shared session record ID for agent and binding.
+func (c *Client) Session(ctx context.Context, agent, binding string, bindingEnd time.Time) (string, bool, error) {
+	rep, err := c.call(ctx, wireRequest{Op: "session", Agent: agent, Binding: binding, BindingEnd: bindingEnd}, c.timeout())
+	if err != nil {
+		return "", false, err
+	}
+	if !rep.OK {
+		return "", false, errors.New(rep.Error)
+	}
+	return rep.Session, rep.Resumed, nil
+}
+
+// Open takes one of the agent's concurrent-session places and holds it until
+// the returned closer is closed or the process ends.
+func (c *Client) Open(ctx context.Context, agent string) (io.Closer, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "unix", c.Socket)
+	if err != nil {
+		return nil, err
+	}
+	dl, _ := ctx.Deadline()
+	conn.SetDeadline(dl)
+	b, _ := json.Marshal(wireRequest{Op: "open", Agent: agent})
+	conn.Write(append(b, '\n'))
+	line, err := readLine(bufio.NewReader(conn), MaxRequest)
+	var rep wireReply
+	if err == nil {
+		err = json.Unmarshal(line, &rep)
+	}
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if !rep.OK {
+		conn.Close()
+		if rep.Error == "session-cap" {
+			return nil, ErrSessionCap
+		}
+		return nil, errors.New(rep.Error)
+	}
+	conn.SetDeadline(time.Time{})
+	return conn, nil
 }

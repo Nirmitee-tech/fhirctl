@@ -927,7 +927,10 @@ func TestResponseAndConcurrencyCaps(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); b.svc.Call(context.Background(), ToolRead, json.RawMessage(`{"resourceType":"Observation","id":"o1"}`)) }()
+		go func() {
+			defer wg.Done()
+			b.svc.Call(context.Background(), ToolRead, json.RawMessage(`{"resourceType":"Observation","id":"o1"}`))
+		}()
 	}
 	<-bu.started
 	<-bu.started

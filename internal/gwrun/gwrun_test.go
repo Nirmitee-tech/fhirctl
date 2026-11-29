@@ -75,6 +75,16 @@ func shortDir(t *testing.T) string {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	fx := bindtest.New("gwrun")
+	// A deployment has one upstream login, so its policy has one agent.
+	var pm map[string]any
+	json.Unmarshal(fx.PolicyBytes, &pm)
+	delete(pm["agents"].(map[string]any), "agent-2")
+	fx.PolicyBytes, _ = json.MarshalIndent(pm, "", "  ")
+	if p, err := policy.Parse(fx.PolicyBytes); err != nil {
+		t.Fatal(err)
+	} else {
+		fx.Policy = p
+	}
 	srv := fhirtest.NewWith(fhirtest.Options{TLS: true, Token: "tok"})
 	t.Cleanup(srv.Close)
 	srv.Seed(`{"resourceType":"Patient","id":"p1","gender":"female","birthDate":"1970-01-01"}`)
@@ -431,6 +441,7 @@ func TestSessionBindRevokeAndLog(t *testing.T) {
 	g, _ := r.open(t)
 	mem := &memLog{}
 	g.Log = mem
+	g.Shared = nil // counts in this process; TestSharedCounters covers inboxd
 	agent := fixedCaller{gwcore.Caller{UID: 4001, Username: agentUser, Launcher: "socket"}}
 
 	// No binding: refused, and the session picked the first agent by name.
@@ -530,6 +541,7 @@ func TestServeSocket(t *testing.T) {
 	r := newRig(t)
 	g, errw := r.open(t)
 	g.Log = &memLog{}
+	g.Shared = nil
 	r.bind(t, agentUser, "p1")
 	for _, tc := range []struct {
 		name, user string
@@ -684,5 +696,68 @@ func TestSeamsNow(t *testing.T) {
 	fixed := time.Unix(1_700_000_000, 0)
 	if (Seams{Now: func() time.Time { return fixed }}).now() != fixed || (Seams{}).now().IsZero() {
 		t.Fatal("clock")
+	}
+}
+
+// T52: a policy with two agents on the deployment's one upstream login does
+// not start.
+func TestOneLoginPerAgent(t *testing.T) {
+	t.Parallel()
+	two := bindtest.New("gwrun-two")
+	if err := OneLoginPerAgent(two.Policy); !errors.Is(err, ErrSharedLogin) {
+		t.Fatalf("two agents: %v", err)
+	}
+	r := newRig(t)
+	if err := OneLoginPerAgent(r.fx.Policy); err != nil {
+		t.Fatalf("one agent: %v", err)
+	}
+	d := r.load(t)
+	d.Policy = two.Policy
+	if _, err := Open(context.Background(), d, seams(), passing, io.Discard); !errors.Is(err, ErrSharedLogin) {
+		t.Fatalf("open with two agents: %v", err)
+	}
+}
+
+// T49 (session cap): with inboxd's counters on the real socket, a fifth
+// session for the agent is refused while four are open.
+func TestSessionCap(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	g, _ := r.open(t)
+	l, err := gwlog.Listen(gwlog.RealOS{}, r.state, os.Getuid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &gwlog.Server{OS: gwlog.RealOS{}, GatewayUID: os.Getuid(), Counters: &gwlog.Counters{}}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(l) }()
+	defer func() { l.Close(); <-done }()
+	var holds []io.Closer
+	for i := 0; i < gwlog.DefaultSessionCap; i++ {
+		h, err := g.Shared.Open(context.Background(), "agent-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		holds = append(holds, h)
+	}
+	agent := fixedCaller{gwcore.Caller{UID: 4001, Username: agentUser, Launcher: "socket"}}
+	err = g.Serve(context.Background(), agent, strings.NewReader(""), io.Discard)
+	if !errors.Is(err, ErrSessionCap) {
+		t.Fatalf("fifth session: %v", err)
+	}
+	holds[0].Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err = g.Serve(context.Background(), agent, strings.NewReader(""), io.Discard)
+		if !errors.Is(err, ErrSessionCap) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("closed place not freed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for _, h := range holds[1:] {
+		h.Close()
 	}
 }

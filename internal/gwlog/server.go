@@ -25,9 +25,14 @@ const (
 
 // wireRequest is one request line on the writer socket.
 type wireRequest struct {
-	Op         string            `json:"op"` // "append" or "prune_commit"
+	Op         string            `json:"op"` // "append", "prune_commit", "take", "session" or "open"
 	Record     *gwcore.LogRecord `json:"record,omitempty"`
 	Checkpoint []byte            `json:"checkpoint,omitempty"`
+	Agent      string            `json:"agent,omitempty"`
+	PerMinute  int               `json:"per_minute,omitempty"`
+	PerDay     int               `json:"per_day,omitempty"`
+	Binding    string            `json:"binding,omitempty"`
+	BindingEnd time.Time         `json:"binding_end,omitzero"`
 }
 
 // wireReply is one reply line.
@@ -36,6 +41,8 @@ type wireReply struct {
 	Hash    string `json:"hash,omitempty"`
 	Error   string `json:"error,omitempty"`
 	Removed *Range `json:"removed,omitempty"`
+	Session string `json:"session,omitempty"`
+	Resumed bool   `json:"resumed,omitempty"`
 }
 
 // SocketPath is where inboxd listens: <state>/log/writer.sock.
@@ -65,6 +72,9 @@ type Server struct {
 	W          *Writer
 	OS         OS
 	GatewayUID int
+	// Counters are the shared limits and session records. When nil, every
+	// take, session and open request is refused, so calls fail (R-V10).
+	Counters *Counters
 	// Refused, when set, is told about each refused connection (for inboxd
 	// to log it). It must not block.
 	Refused func(uid int, reason string)
@@ -142,6 +152,11 @@ func (s *Server) serveConn(c net.Conn) {
 			}
 			return
 		}
+		var req wireRequest
+		if json.Unmarshal(line, &req) == nil && req.Op == "open" {
+			s.hold(c, req.Agent)
+			return
+		}
 		s.reply(c, s.do(line))
 	}
 }
@@ -181,6 +196,16 @@ func (s *Server) do(line []byte) wireReply {
 			return wireReply{Error: err.Error()}
 		}
 		return wireReply{OK: true, Hash: h}
+	case (req.Op == "take" || req.Op == "session") && s.Counters == nil:
+		return wireReply{Error: "the shared counters are not available"}
+	case req.Op == "take" && req.Agent != "":
+		if !s.Counters.Take(req.Agent, req.PerMinute, req.PerDay) {
+			return wireReply{Error: "limit"}
+		}
+		return wireReply{OK: true}
+	case req.Op == "session" && req.Agent != "" && req.Binding != "":
+		id, resumed := s.Counters.Session(req.Agent, req.Binding, req.BindingEnd)
+		return wireReply{OK: true, Session: id, Resumed: resumed}
 	case req.Op == "prune_commit" && len(req.Checkpoint) > 0:
 		rg, err := s.W.PruneCommit(ctx, req.Checkpoint)
 		if err != nil {
@@ -196,4 +221,22 @@ func (s *Server) reply(c net.Conn, r wireReply) {
 	b, _ := json.Marshal(r)
 	c.SetWriteDeadline(time.Now().Add(CallTimeout))
 	c.Write(append(b, '\n'))
+}
+
+// hold counts one open session for agent for as long as the caller keeps the
+// connection open. The caller's process ending closes it, so a killed session
+// never keeps its place.
+func (s *Server) hold(c net.Conn, agent string) {
+	if s.Counters == nil || agent == "" {
+		s.reply(c, wireReply{Error: "the shared counters are not available"})
+		return
+	}
+	if !s.Counters.Open(agent) {
+		s.reply(c, wireReply{Error: "session-cap"})
+		return
+	}
+	defer s.Counters.Close(agent)
+	s.reply(c, wireReply{OK: true})
+	c.SetReadDeadline(time.Time{})
+	io.Copy(io.Discard, io.LimitReader(c, 1<<10))
 }

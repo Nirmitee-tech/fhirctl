@@ -170,7 +170,7 @@ echo "== 9. Stop inboxd: next call refused within 2 seconds"
 systemctl stop fhirctl-inboxd
 t0=$(date +%s%N); ans=$(socket_session fhgw-agent); t1=$(date +%s%N)
 ms=$(((t1 - t0) / 1000000))
-if grep -q 'could not record this call' <<<"$ans" && [ $ms -le 2000 ]; then pass "inboxd stopped: refused in ${ms} ms"; else fail "inboxd stopped (${ms} ms)" "$ans"; fi
+if grep -q -e 'could not record this call' -e 'inbox service is not running' <<<"$ans" && [ $ms -le 2000 ]; then pass "inboxd stopped: refused in ${ms} ms"; else fail "inboxd stopped (${ms} ms)" "$ans"; fi
 systemctl start fhirctl-inboxd; sleep 2
 
 echo "== 10. Failed start check: exit 78, no restart loop"

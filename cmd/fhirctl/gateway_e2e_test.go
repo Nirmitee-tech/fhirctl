@@ -428,7 +428,7 @@ func TestBinaryGatewayEndToEnd(t *testing.T) {
 		t.Fatalf("inboxd did not stop cleanly: %v %s", inb.ProcessState, inbErr.String())
 	}
 	ans, took := r.call(t, fb)
-	if !strings.Contains(ans, gwserve.MsgLogFailed) || strings.Contains(ans, "female") {
+	if !(strings.Contains(ans, gwserve.MsgLogFailed) || strings.Contains(ans, gwserve.MsgInbox)) || strings.Contains(ans, "female") {
 		t.Fatalf("inboxd stopped: %s", ans)
 	}
 	if took > 2*time.Second {
