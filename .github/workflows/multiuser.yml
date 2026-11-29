@@ -1,7 +1,7 @@
 name: multiuser
 # Runs the tests that need real, separate OS users (build tag multiuser) on a
-# Linux runner, for every gateway part that has them. Non-blocking for now
-# (continue-on-error): these tests have not passed on a real machine yet.
+# Linux runner, for every gateway part that has them. The job fails when any
+# test fails or is skipped (the last step checks every part's output).
 # Each part runs in its own step so one failure does not hide the others,
 # and the job summary lists every test that ran, passed, failed or skipped.
 on: [push, pull_request]
@@ -9,7 +9,6 @@ permissions: { contents: read }
 jobs:
   linux:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
