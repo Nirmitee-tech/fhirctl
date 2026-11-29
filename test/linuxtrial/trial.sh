@@ -13,8 +13,8 @@ set -u
 SRC_BIN=$1 HELPER=$2 ADMIN=$3
 
 PASS_PHRASE='trial passphrase, long enough'
-BIN=/opt/fhirctl/bin/fhirctl
-LAUNCH=/opt/fhirctl/libexec/fhirctl-launch
+BIN=/usr/libexec/fhirctl/fhirctl
+LAUNCH=/usr/libexec/fhirctl/fhirctl-launch
 ETC=/etc/fhirctl
 STATE=/var/lib/fhirctl
 STORE=/var/lib/fhirctl-store
@@ -41,7 +41,7 @@ session() {
 socket_session() { session "$1" "$BIN" gateway bridge; }
 
 echo "== 0. Machine"
-uname -a; . /etc/os-release; echo "$PRETTY_NAME"; systemctl --version | head -1; sudo --version | head -1; ls -ld /usr/local/bin /etc/sudoers.d; id "$ADMIN"
+uname -a; ls -ld /opt /usr/libexec; . /etc/os-release; echo "$PRETTY_NAME"; systemctl --version | head -1; sudo --version | head -1; ls -ld /usr/local/bin /etc/sudoers.d; id "$ADMIN"
 
 echo "== 1. Users, groups, binary, layout"
 for u in fhgw-gw fhgw-agent fhgw-other fhgw-binder fhgw-rev; do
@@ -51,7 +51,7 @@ passwd -l fhgw-gw >/dev/null
 groupadd -f fhirctl-binders; groupadd -f fhirctl-revokers
 usermod -aG fhirctl-binders fhgw-binder; usermod -aG fhirctl-binders fhgw-gw
 usermod -aG fhirctl-revokers fhgw-rev; usermod -aG fhirctl-revokers fhgw-gw
-install -d -o root -g root -m 0755 "$ETC" /opt/fhirctl /opt/fhirctl/bin /opt/fhirctl/libexec
+install -d -o root -g root -m 0755 "$ETC" /usr/libexec/fhirctl
 install -o root -g root -m 0755 "$SRC_BIN" "$BIN"
 # Findings from the first run on a stock runner, fixed here as an admin would:
 # the admin user joins both inbox groups, and /etc/sudoers.d (0750 on Ubuntu)
