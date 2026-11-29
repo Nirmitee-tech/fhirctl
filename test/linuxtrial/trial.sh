@@ -230,9 +230,9 @@ if [ -n "$ans" ] && ! grep -q female <<<"$ans"; then pass "fhgw-other cannot use
 echo "== 11b. Signals under the sudo launcher"
 # A long session through a FIFO the test keeps open, as a desktop client does.
 F=$(mktemp -u /tmp/fhsig.XXXXXX); mkfifo -m 0666 "$F.in"; : >"$F.out"; chmod 0666 "$F.out"
-sudo -n -u fhgw-agent env -i PATH=/usr/bin:/bin sh -c "exec sudo -n -u fhgw-gw $LAUNCH <$F.in >$F.out 2>&1" &
+sudo -n -u fhgw-agent env -i PATH=/usr/bin:/bin sh -c "exec sudo -n -u fhgw-gw $LAUNCH <$F.in >$F.out 2>/dev/null" &
 exec 7>"$F.in"
-lines() { wc -l <"$F.out" | tr -d ' '; }
+lines() { grep -c '"jsonrpc"' "$F.out"; }
 wait_lines() { for _ in $(seq 50); do [ "$(lines)" -ge "$1" ] && return 0; sleep 0.1; done; return 1; }
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&7
 wait_lines 1
@@ -243,7 +243,7 @@ if [ -n "$SPID" ] && [ $rc != 0 ] && grep -qi 'not permitted' <<<"$out"; then pa
 for sig in TSTP TTIN TTOU; do sudo -n -u fhgw-agent kill -"$sig" "$SUDOPID" 2>/dev/null; done
 sleep 0.5
 printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fhir_read","arguments":{"resourceType":"Patient","id":"p1"}}}' >&7
-if wait_lines 2 && tail -1 "$F.out" | grep -q female; then pass "after TSTP, TTIN and TTOU to its own sudo, the session still serves"; else
+if wait_lines 2 && grep '"id":2' "$F.out" | grep -q female; then pass "after TSTP, TTIN and TTOU to its own sudo, the session still serves"; else
   fail "session after stop signals" "$(cat "$F.out")" "$(ps -o pid,stat,user,cmd -p "$SPID" "$SUDOPID" 2>&1)"; fi
 exec 7>&-
 rm -f "$F.in" "$F.out"

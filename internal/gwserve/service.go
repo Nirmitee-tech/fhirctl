@@ -180,6 +180,10 @@ type outcome struct {
 	decision string
 	reason   string
 	fields   map[string]string
+	// noLog skips the log record: inboxd, which hosts the log writer, did
+	// not answer, so a log write would only wait out its own timeout and the
+	// refusal would pass the 2-second limit.
+	noLog bool
 }
 
 func refused(msg, reason string) outcome {
@@ -215,6 +219,9 @@ func (s *Service) Call(ctx context.Context, name string, args json.RawMessage) m
 	rec.Fields["launcher"] = s.caller.Launcher
 	if s.cfg.Dev {
 		rec.Fields["dev"] = "signatures prove nothing in --dev"
+	}
+	if out.noLog {
+		return out.result
 	}
 	if err := s.cfg.Log.Append(ctx, rec); err != nil {
 		return errResult(MsgLogFailed)
@@ -275,11 +282,15 @@ func (s *Service) call(ctx context.Context, name string, args json.RawMessage, n
 			if errors.Is(err, ErrSharedLimit) {
 				return refused(MsgLimit, "limit")
 			}
-			return refused(MsgInbox, "counters-unavailable")
+			o := refused(MsgInbox, "counters-unavailable")
+			o.noLog = true
+			return o
 		}
 		id, _, err := s.cfg.Shared.Session(ctx, s.cfg.Agent, b.ID, b.NotAfter)
 		if err != nil {
-			return refused(MsgInbox, "counters-unavailable")
+			o := refused(MsgInbox, "counters-unavailable")
+			o.noLog = true
+			return o
 		}
 		rec.Fields = map[string]string{"session": id}
 	} else if !s.take(now) {

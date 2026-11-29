@@ -283,8 +283,10 @@ func Open(ctx context.Context, d *Deployment, s Seams, hc gwcore.HostChecker, er
 	}
 	l := d.Layout()
 	g := &Gateway{D: d, S: s, HMACKey: key, Up: up, Errw: errw, FreeSpace: FreeSpace,
-		Log:      &gwlog.Client{Socket: gwlog.SocketPath(l.State)},
-		Shared:   &gwlog.Client{Socket: gwlog.SocketPath(l.State)},
+		Log: &gwlog.Client{Socket: gwlog.SocketPath(l.State)},
+		// Short: the counters answer from memory. A frozen inboxd must not
+		// push a refusal past 2 seconds (session start plus one call).
+		Shared:   &gwlog.Client{Socket: gwlog.SocketPath(l.State), Timeout: SharedTimeout},
 		Heart:    &inboxd.HeartbeatFile{OS: s.Inbox, Layout: l},
 		bindings: &inboxd.BindingStore{OS: s.Inbox, Layout: l, Config: d.Config, Policy: d.Policy},
 		revokes:  &inboxd.RevokeStore{OS: s.Inbox, Layout: l, Config: d.Config, Policy: d.Policy, ReadOnly: true},
@@ -374,6 +376,9 @@ func (g *Gateway) Session(ctx context.Context, id gwcore.IdentitySource) (*gwser
 		Current:      g.current,
 	})
 }
+
+// SharedTimeout is how long a session waits for inboxd's counters.
+const SharedTimeout = 600 * time.Millisecond
 
 // ErrSessionCap is the agent's concurrent-session cap reached.
 var ErrSessionCap = errors.New("this agent already has the most sessions it may have open at once (4 by default); close one and try again")

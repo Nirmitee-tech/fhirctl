@@ -62,7 +62,9 @@ func TestSharedUnavailableRefuses(t *testing.T) {
 	r.up.read["Observation/o1"] = obs("o1", "A", "")
 	res, _ := r.call(t, ToolRead, `{"resourceType":"Observation","id":"o1"}`)
 	wantErr(t, res, MsgInbox)
-	if rec := r.log.last(); rec.Reason != "counters-unavailable" {
-		t.Fatalf("log %+v", rec)
+	// inboxd also hosts the log writer, so no record is attempted: a write
+	// would only wait out its timeout.
+	if n := len(r.log.all()); n != 0 {
+		t.Fatalf("%d records written", n)
 	}
 }
