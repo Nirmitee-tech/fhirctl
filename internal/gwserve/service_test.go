@@ -81,6 +81,11 @@ func (l *memLog) Append(_ context.Context, r gwcore.LogRecord) error {
 	if l.fail {
 		return errors.New("second store down")
 	}
+	// The real log writer's field rules, so a field it would refuse fails
+	// here too (a paging field once passed here and failed in the binary).
+	if err := gwlog.CheckRecord(r); err != nil {
+		return err
+	}
 	l.recs = append(l.recs, r)
 	return nil
 }

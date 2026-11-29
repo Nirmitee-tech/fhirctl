@@ -52,6 +52,9 @@ var plainFields = map[string]bool{
 	"returned":         true, // count of resources returned
 	"withheld":         true, // count of resources withheld
 	"withheld_reason":  true, // fixed reason code
+	"next_page":        true, // "yes" when a search returned a cursor
+	"page_offset":      true, // records skipped for a cursor page
+	"dev":              true, // the fixed --dev warning text
 }
 
 // listFields hold comma-separated lists, so they may be longer than one

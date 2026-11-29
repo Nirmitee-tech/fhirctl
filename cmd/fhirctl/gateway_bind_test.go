@@ -81,7 +81,9 @@ func (d *bindDep) policyFor(t *testing.T, binderListed bool) string {
   "format": "fhirctl.policy.v1", "serial": 1, "not_after": "2099-01-01T00:00:00Z",
   "persons": {` + person("binder-x") + `, ` + person("rev-1") + `, "clinician-z": {}},
   "agents": {"agent-1": {"transport": "stdio", "persons": ["binder-x", "clinician-z"], "binders": ` + binders + `,
-    "revokers": ["rev-1"], "read": {"Patient": {"fields": ["gender"], "search": ["_id"]}}, "limits": {"max_per_call": 10}}}
+    "revokers": ["rev-1"], "read": {"Patient": {"fields": ["gender"], "search": ["_id"]},
+      "Observation": {"fields": ["status", "subject", "note", "performer"], "search": ["patient", "_count"], "patient_params": ["patient"]}},
+    "limits": {"max_per_call": 10}}}
 }
 `
 	p := writePolicy(t, "policy.json", []byte(body))
