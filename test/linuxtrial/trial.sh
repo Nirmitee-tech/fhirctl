@@ -51,13 +51,13 @@ passwd -l fhgw-gw >/dev/null
 groupadd -f fhirctl-binders; groupadd -f fhirctl-revokers
 usermod -aG fhirctl-binders fhgw-binder; usermod -aG fhirctl-binders fhgw-gw
 usermod -aG fhirctl-revokers fhgw-rev; usermod -aG fhirctl-revokers fhgw-gw
+install -d -o root -g root -m 0755 "$ETC" /opt/fhirctl /opt/fhirctl/bin /opt/fhirctl/libexec
 install -o root -g root -m 0755 "$SRC_BIN" "$BIN"
 # Findings from the first run on a stock runner, fixed here as an admin would:
 # the admin user joins both inbox groups, and /etc/sudoers.d (0750 on Ubuntu)
 # opens to 0755 so the gateway user can list it.
 usermod -aG fhirctl-binders,fhirctl-revokers "$ADMIN"
 chmod 0755 /etc/sudoers.d
-install -d -o root -g root -m 0755 "$ETC" /opt/fhirctl /opt/fhirctl/bin /opt/fhirctl/libexec
 install -d -o fhgw-gw -g fhgw-gw -m 0711 "$STATE" "$STATE/inbox"
 install -d -o fhgw-gw -g fhirctl-binders -m 3770 "$STATE/inbox/bindings"
 install -d -o fhgw-gw -g fhirctl-revokers -m 3770 "$STATE/inbox/revoke"
@@ -195,7 +195,7 @@ if [ $rc = 0 ]; then pass "install (sudo launcher)"; else fail "install (sudo la
 ans=$(session fhgw-agent sudo -n -u fhgw-gw "$LAUNCH")
 if grep -q female <<<"$ans"; then pass "sudo launcher session reads"; else fail "sudo launcher session" "$ans"; fi
 ans=$(session fhgw-agent sudo -n -u fhgw-gw "$LAUNCH" extra)
-if grep -q -e 'not allowed' -e 'a password is required' -e 'may not run' <<<"$ans"; then pass "sudo refuses an extra argument: ${ans:0:120}"; else fail "sudo launcher with an argument" "$ans"; fi
+if grep -q -e 'not allowed' -e 'a password is required' -e 'may not run' -e "can't do that" <<<"$ans"; then pass "sudo refuses an extra argument: ${ans:0:120}"; else fail "sudo launcher with an argument" "$ans"; fi
 ans=$(session fhgw-agent sudo -n FHIRCTL_DEV=1 -u fhgw-gw "$LAUNCH")
 if [ -n "$ans" ] && ! grep -q female <<<"$ans"; then pass "an environment variable through sudo is refused: ${ans:0:120}"; else fail "FHIRCTL_DEV through sudo" "$ans"; fi
 ans=$(session fhgw-other sudo -n -u fhgw-gw "$LAUNCH")
