@@ -805,3 +805,70 @@ func TestFreeFloorRefusesNewSessions(t *testing.T) {
 		t.Fatalf("real free space: %d %v", free, err)
 	}
 }
+
+// T11: a policy file changed while running has no effect until the admin
+// signs a reload; then new calls use it, and a record carries both hashes.
+// T56 (running part): an attestation that expires while the gateway runs
+// stops new calls.
+func TestReloadAndAttestationExpiry(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	g, _ := r.open(t)
+	mem := &memLog{}
+	g.Log = mem
+	g.Shared = nil
+	agent := fixedCaller{gwcore.Caller{UID: 4001, Username: agentUser, Launcher: "socket"}}
+	r.bind(t, agentUser, "p1")
+	if ans := mcpSession(t, g, agent, readP1); !strings.Contains(ans, "female") || strings.Contains(ans, "birthDate") {
+		t.Fatalf("before: %s", ans)
+	}
+	_, oldHash := g.policyNow()
+
+	// A new policy that also allows birthDate, signed and written in place.
+	nb := strings.Replace(string(r.fx.PolicyBytes), `"gender"`, `"gender", "birthDate"`, 1)
+	sig, err := policy.Sign([]byte(nb), r.fx.Admin, r.fx.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pf := g.D.Settings.PolicyFile
+	if err := os.WriteFile(pf, []byte(nb), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pf+".sig", sig, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ans := mcpSession(t, g, agent, readP1); strings.Contains(ans, "birthDate") {
+		t.Fatalf("file change took effect without a reload: %s", ans)
+	}
+
+	e, _, err := gwbind.SignEntry(r.fx.AdminSigner(), r.fx.Config, r.fx.Policy, gwbind.RevokeRequest{Kind: gwbind.KindReload}, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drop(t, inboxd.Layout{State: r.state}.RevokeStore(), e)
+	// birthDate is now a listed field (masked by default, so "***").
+	if ans := mcpSession(t, g, agent, readP1); !strings.Contains(ans, "birthDate") || strings.Contains(ans, "1970") {
+		t.Fatalf("after reload: %s", ans)
+	}
+	_, newHash := g.policyNow()
+	found := false
+	mem.mu.Lock()
+	for _, rec := range mem.recs {
+		if rec.Tool == "policy-reload" && rec.Fields["policy_hash_before"] == oldHash && rec.Fields["policy_hash"] == newHash {
+			found = true
+			if err := gwlog.CheckRecord(rec); err != nil {
+				t.Errorf("reload record refused by the writer: %v", err)
+			}
+		}
+	}
+	mem.mu.Unlock()
+	if !found || oldHash == newHash {
+		t.Fatalf("no reload record with both hashes (%s, %s)", oldHash, newHash)
+	}
+
+	// The attestation expires while running: new calls are refused.
+	g.S.Now = func() time.Time { return g.D.Attestation.NotAfter.Add(time.Second) }
+	if ans := mcpSession(t, g, agent, readP1); !strings.Contains(ans, gwserve.MsgAttestation) || strings.Contains(ans, "female") {
+		t.Fatalf("expired attestation: %s", ans)
+	}
+}

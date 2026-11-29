@@ -33,6 +33,7 @@ const (
 	MsgNoBinding    = "This agent has no active binding."
 	MsgInbox        = "The inbox service is not running, so the gateway is not serving calls."
 	MsgLogFailed    = "The gateway could not record this call, so it returned nothing."
+	MsgAttestation  = "The data attestation for this gateway has expired or cannot be read, so it is not serving calls."
 	MsgCursor       = "This cursor is not known for this search. Run the search again without a cursor."
 )
 

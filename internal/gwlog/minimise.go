@@ -26,35 +26,36 @@ const HMACPrefix = "hm:"
 
 // plainFields may hold plain values. Everything else must end in "_hmac".
 var plainFields = map[string]bool{
-	"base_url":         true, // upstream base URL of the call
-	"base_urls":        true, // base URLs named by an attestation
-	"resource_type":    true,
-	"param_names":      true, // names only, comma separated
-	"resource_ids":     true, // ids of resources other than Patient, RelatedPerson, Person
-	"version_ids":      true,
-	"version_before":   true,
-	"version_after":    true,
-	"paths":            true, // changed element paths of a write
-	"refusal_code":     true,
-	"policy_hash":      true,
-	"attestation_hash": true,
-	"approval_id":      true,
-	"approver":         true,
-	"signer":           true,
-	"on_behalf":        true,
-	"session":          true,
-	"launcher":         true,
-	"count":            true,
-	"hmac_key_id":      true,
-	"query":            true, // report query kind, never its value
-	"removed_from":     true,
-	"removed_to":       true,
-	"returned":         true, // count of resources returned
-	"withheld":         true, // count of resources withheld
-	"withheld_reason":  true, // fixed reason code
-	"next_page":        true, // "yes" when a search returned a cursor
-	"page_offset":      true, // records skipped for a cursor page
-	"dev":              true, // the fixed --dev warning text
+	"base_url":           true, // upstream base URL of the call
+	"base_urls":          true, // base URLs named by an attestation
+	"resource_type":      true,
+	"param_names":        true, // names only, comma separated
+	"resource_ids":       true, // ids of resources other than Patient, RelatedPerson, Person
+	"version_ids":        true,
+	"version_before":     true,
+	"version_after":      true,
+	"paths":              true, // changed element paths of a write
+	"refusal_code":       true,
+	"policy_hash":        true,
+	"attestation_hash":   true,
+	"approval_id":        true,
+	"approver":           true,
+	"signer":             true,
+	"on_behalf":          true,
+	"session":            true,
+	"launcher":           true,
+	"count":              true,
+	"hmac_key_id":        true,
+	"query":              true, // report query kind, never its value
+	"removed_from":       true,
+	"removed_to":         true,
+	"returned":           true, // count of resources returned
+	"withheld":           true, // count of resources withheld
+	"withheld_reason":    true, // fixed reason code
+	"next_page":          true, // "yes" when a search returned a cursor
+	"page_offset":        true, // records skipped for a cursor page
+	"dev":                true, // the fixed --dev warning text
+	"policy_hash_before": true, // the policy in force before a reload
 }
 
 // listFields hold comma-separated lists, so they may be longer than one

@@ -74,6 +74,11 @@ type Config struct {
 	CountCap     int // most records a count may read
 	ByteCap      int // most bytes a count may read
 	ResponseCap  int // most upstream bytes a read or search may return
+	// Current, when set, is asked at the start of every call for the policy
+	// in force. A different hash switches this session to the new policy
+	// for new calls (a signed reload). An error refuses the call, for
+	// example an attestation that has expired since start.
+	Current func(ctx context.Context) (*policy.Policy, string, error)
 	// Shared holds the limits and session records every gateway process of
 	// the deployment shares (inboxd). When nil, this process counts alone,
 	// which is right only for one process (--dev and tests).
@@ -217,7 +222,40 @@ func (s *Service) Call(ctx context.Context, name string, args json.RawMessage) m
 	return out.result
 }
 
+// refresh applies a reloaded policy before a call. It returns a refusal when
+// the policy in force cannot be confirmed.
+func (s *Service) refresh(ctx context.Context) *outcome {
+	if s.cfg.Current == nil {
+		return nil
+	}
+	pol, hash, err := s.cfg.Current(ctx)
+	if err != nil {
+		o := refused(MsgAttestation, "attestation")
+		return &o
+	}
+	s.mu.Lock()
+	old := s.cfg.PolicyHash
+	if hash == old {
+		s.mu.Unlock()
+		return nil
+	}
+	a, err := pol.Agent(s.cfg.Agent)
+	if err != nil || a.Masking == policy.MaskingRaw {
+		s.mu.Unlock()
+		o := refused(MsgNoBinding, "agent-not-in-reloaded-policy")
+		return &o
+	}
+	s.cfg.Policy, s.cfg.PolicyHash, s.agent = pol, hash, a
+	s.mu.Unlock()
+	_ = s.cfg.Log.Append(ctx, gwcore.LogRecord{Time: s.cfg.Now(), Agent: s.caller.Username, Tool: "policy-reload", Decision: "allowed",
+		Fields: map[string]string{"policy_hash_before": old, "policy_hash": hash}})
+	return nil
+}
+
 func (s *Service) call(ctx context.Context, name string, args json.RawMessage, now time.Time, rec *gwcore.LogRecord) outcome {
+	if o := s.refresh(ctx); o != nil {
+		return *o
+	}
 	if age, err := s.cfg.Heartbeat.Age(); err != nil || age > s.cfg.MaxHeartbeat {
 		return refused(MsgInbox, "heartbeat-stale")
 	}

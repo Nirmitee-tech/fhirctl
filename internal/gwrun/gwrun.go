@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Nirmitee-tech/fhirctl/internal/fhir"
@@ -115,15 +116,7 @@ func Load(cfgPath, hostPath string, now time.Time) (*Deployment, error) {
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("%w: %s must name %s", ErrSetup, hostPath, strings.Join(missing, ", "))
 	}
-	pb, err := os.ReadFile(s.PolicyFile)
-	if err != nil {
-		return nil, fmt.Errorf("policy %s could not be read: %w", s.PolicyFile, err)
-	}
-	sb, err := os.ReadFile(s.PolicyFile + ".sig")
-	if err != nil {
-		return nil, fmt.Errorf("policy signature %s.sig could not be read: %w", s.PolicyFile, err)
-	}
-	pol, hash, err := policy.LoadSigned(pb, sb, cfg, policy.Seen{}, now)
+	pol, hash, err := loadPolicy(s.PolicyFile, cfg, now)
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +237,21 @@ type Gateway struct {
 
 	bindings *inboxd.BindingStore
 	revokes  *inboxd.RevokeStore
+
+	polMu    sync.Mutex
+	reloadAt int64          // SeqMillis of the last reload entry applied
+	pol      *policy.Policy // policy in force after a reload; nil means g.D.Policy
+	polHash  string
+}
+
+// policyNow is the policy in force and its hash.
+func (g *Gateway) policyNow() (*policy.Policy, string) {
+	g.polMu.Lock()
+	defer g.polMu.Unlock()
+	if g.pol != nil {
+		return g.pol, g.polHash
+	}
+	return g.D.Policy, g.D.PolicyHash
 }
 
 // Open runs the startup gates and opens the parts. hc is the host checker
@@ -321,8 +329,9 @@ func (u userBindings) Current(agent string) (gwcore.Binding, error) {
 // binding, or, with none, the first agent by name. Without a binding every
 // call is refused, so the choice then reveals nothing.
 func (g *Gateway) agentFor(osUser string) string {
-	names := make([]string, 0, len(g.D.Policy.Agents))
-	for n := range g.D.Policy.Agents {
+	pol, _ := g.policyNow()
+	names := make([]string, 0, len(pol.Agents))
+	for n := range pol.Agents {
 		names = append(names, n)
 	}
 	sort.Strings(names)
@@ -347,9 +356,10 @@ func (g *Gateway) Session(ctx context.Context, id gwcore.IdentitySource) (*gwser
 	if g.Shared != nil { // a nil *Client in the interface would not be nil
 		shared = g.Shared
 	}
+	pol, hash := g.policyNow()
 	return gwserve.New(ctx, gwserve.Config{
-		Policy:       g.D.Policy,
-		PolicyHash:   g.D.PolicyHash,
+		Policy:       pol,
+		PolicyHash:   hash,
 		Agent:        g.agentFor(c.Username),
 		Identity:     fixedCaller{c},
 		Bindings:     userBindings{g.bindings, c.Username},
@@ -361,6 +371,7 @@ func (g *Gateway) Session(ctx context.Context, id gwcore.IdentitySource) (*gwser
 		HMACKey:      g.HMACKey,
 		Now:          g.S.Now,
 		Shared:       shared,
+		Current:      g.current,
 	})
 }
 
@@ -528,4 +539,72 @@ func (g *Gateway) checkFree() error {
 		return ErrLowDisk
 	}
 	return nil
+}
+
+// loadPolicy reads and verifies the signed policy file.
+func loadPolicy(file string, cfg *signed.Config, now time.Time) (*policy.Policy, string, error) {
+	pb, err := os.ReadFile(file)
+	if err != nil {
+		return nil, "", fmt.Errorf("policy %s could not be read: %w", file, err)
+	}
+	sb, err := os.ReadFile(file + ".sig")
+	if err != nil {
+		return nil, "", fmt.Errorf("policy signature %s.sig could not be read: %w", file, err)
+	}
+	return policy.LoadSigned(pb, sb, cfg, policy.Seen{}, now)
+}
+
+// ErrAttestationExpired stops new calls once the data attestation expires.
+var ErrAttestationExpired = errors.New("the data attestation has expired")
+
+// current is the policy in force for a new call (gwserve.Config.Current). The
+// policy file is read again only after a newer signed reload entry is in the
+// revoke store, so editing the file alone changes nothing. A reloaded policy
+// that fails its checks is not used: the old one stays, and the reason is
+// written to stderr. An expired attestation refuses every call.
+func (g *Gateway) current(ctx context.Context) (*policy.Policy, string, error) {
+	now := time.Now()
+	if g.S.Now != nil {
+		now = g.S.Now()
+	}
+	if a := g.D.Attestation; a != nil && !a.NotAfter.IsZero() && !now.Before(a.NotAfter) {
+		return nil, "", ErrAttestationExpired
+	}
+	entries, err := g.revokes.Entries(ctx)
+	if err != nil {
+		p, h := g.policyNow()
+		return p, h, nil // the revoke check refuses the call itself
+	}
+	var latest int64
+	for _, e := range entries {
+		if e.Entry.Kind == gwbind.KindReload && e.Entry.SeqMillis > latest {
+			latest = e.Entry.SeqMillis
+		}
+	}
+	g.polMu.Lock()
+	defer g.polMu.Unlock()
+	if g.pol == nil {
+		g.pol, g.polHash = g.D.Policy, g.D.PolicyHash
+	}
+	if latest <= g.reloadAt {
+		return g.pol, g.polHash, nil
+	}
+	g.reloadAt = latest
+	pol, hash, err := loadPolicy(g.D.Settings.PolicyFile, g.D.Config, now)
+	if err == nil {
+		err = OneLoginPerAgent(pol)
+	}
+	if err == nil {
+		if rep := policy.Check(pol); len(rep.Refusals) > 0 {
+			err = fmt.Errorf("policy check refuses it: %s", strings.Join(rep.Refusals, " "))
+		}
+	}
+	if err != nil {
+		if g.Errw != nil {
+			fmt.Fprintf(g.Errw, "A reload was signed, but the policy file was not used: %v. The policy in force stays.\n", err)
+		}
+		return g.pol, g.polHash, nil
+	}
+	g.pol, g.polHash = pol, hash
+	return pol, hash, nil
 }
