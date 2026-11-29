@@ -132,8 +132,10 @@ func (c *compartment) reference(m map[string]any, touches *bool) string {
 	return ""
 }
 
-// tidy removes Patient.link and the display text of every reference that is
-// not to a bound patient. It runs on a resource that passed check.
+// tidy removes Patient.link and the display text of every reference. A
+// display is free text the upstream filled in, and it can name another
+// patient even on a reference to the bound one, so none is kept. It runs on
+// a resource that passed check.
 func (c *compartment) tidy(v any, depth int) {
 	if depth > maxDepth {
 		return
@@ -147,11 +149,8 @@ func (c *compartment) tidy(v any, depth int) {
 		if t, _ := x["resourceType"].(string); t == "Patient" {
 			delete(x, "link")
 		}
-		if ref, ok := x["reference"].(string); ok {
-			rt, id, _ := strings.Cut(c.normalise(ref), "/")
-			if rt != "Patient" || !c.bound[id] {
-				delete(x, "display")
-			}
+		if _, ok := x["reference"].(string); ok {
+			delete(x, "display")
 		}
 		for _, e := range x {
 			c.tidy(e, depth+1)

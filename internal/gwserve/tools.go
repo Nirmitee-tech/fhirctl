@@ -26,6 +26,8 @@ const (
 	MsgNotFound     = "Not found, or not available to this session."
 	MsgLimit        = "Over the call limit for this agent. Try again later."
 	MsgCountCap     = "This count would read too many records, so it is refused."
+	MsgTooLarge     = "The result is larger than the gateway returns in one call. Ask for fewer records."
+	MsgBusy         = "Too many calls are running at once in this session. Wait for one to finish."
 	MsgUpstream     = "The FHIR server did not answer this request."
 	MsgRevoked      = "Access revoked."
 	MsgNoBinding    = "This agent has no active binding."

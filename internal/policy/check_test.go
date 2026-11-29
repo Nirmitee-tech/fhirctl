@@ -67,6 +67,15 @@ func TestT34PolicyCheck(t *testing.T) {
 			t.Errorf("missing refusal %q in %v", want, r.Refusals)
 		}
 	}
+	// T92: a read-only stdio agent with two persons gets a warning, not a refusal.
+	shared := Check(mustParse(t, edit(t, func(m map[string]any) {
+		a := agentMap(m)
+		a["persons"] = []any{"pat-owner", "binder"}
+		delete(a, "write_types")
+	})))
+	if !shared.OK() || !has(shared.Warnings, "2 people may hold this stdio agent's binding") {
+		t.Fatalf("read-only shared: refusals %v warnings %v", shared.Refusals, shared.Warnings)
+	}
 	_, err := Parse([]byte(edit(t, func(m map[string]any) { agentMap(m)["allow_self_approval"] = true })))
 	if err == nil || !strings.Contains(err.Error(), "two-person rule") {
 		t.Fatalf("allow_self_approval: %v", err)

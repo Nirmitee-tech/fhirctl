@@ -36,7 +36,7 @@
       "transport": "stdio",
       "persons": ["clin"],
       "masking": "raw",
-      "read": {"Observation": {"fields": ["status"], "search": ["patient"], "patient_params": ["patient"]}},
+      "read": {"Observation": {"fields": ["status", "subject"], "search": ["patient"], "patient_params": ["patient"]}},
       "limits": {"max_per_call": 5}
     }
   }

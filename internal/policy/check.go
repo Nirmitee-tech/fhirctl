@@ -108,6 +108,9 @@ func checkAgent(r *Report, a *Agent) {
 	if a.Transport == TransportStdio && len(a.WriteTypes) > 0 && len(a.Persons) > 1 {
 		r.Refusals = append(r.Refusals, fmt.Sprintf("%s: a stdio agent that can write may have only one person able to hold its binding; %d are listed.", who, len(a.Persons)))
 	}
+	if a.Transport == TransportStdio && len(a.WriteTypes) == 0 && len(a.Persons) > 1 {
+		r.Warnings = append(r.Warnings, fmt.Sprintf("%s: %d people may hold this stdio agent's binding. The log names the person on each binding, but one session cannot show which of them was at the keyboard.", who, len(a.Persons)))
+	}
 	for _, l := range a.AllowLabels {
 		r.Warnings = append(r.Warnings, fmt.Sprintf("%s may see records labelled %s. Reason given: %s", who, l.Label, l.Reason))
 	}

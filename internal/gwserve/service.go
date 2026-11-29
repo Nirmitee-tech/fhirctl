@@ -44,6 +44,13 @@ const (
 	DefaultMaxHeartbeat = 10 * time.Second
 	DefaultCountCap     = 1000
 	DefaultByteCap      = 8 << 20
+	// DefaultResponseCap is the most upstream bytes one read or search may
+	// return to the agent. Judgement, not measured: 50 masked records are far
+	// smaller, and an upstream padding a record would pass it otherwise.
+	DefaultResponseCap = 4 << 20
+	// DefaultConcurrent is the most calls one session runs at once. The stdio
+	// server handles one call at a time today; this guards other transports.
+	DefaultConcurrent = 4
 )
 
 // Config wires one service.
@@ -64,6 +71,8 @@ type Config struct {
 	MaxHeartbeat time.Duration
 	CountCap     int // most records a count may read
 	ByteCap      int // most bytes a count may read
+	ResponseCap  int // most upstream bytes a read or search may return
+	Concurrent   int // most calls running at once in this session
 }
 
 // Service is the mcp.Handler for one gateway process.
@@ -72,6 +81,8 @@ type Service struct {
 	agent  *policy.Agent
 	caller gwcore.Caller
 	keyID  string
+
+	running chan struct{}
 
 	mu    sync.Mutex
 	calls []time.Time // call times in the last day, for per-minute and per-day limits
@@ -82,6 +93,7 @@ var (
 	ErrRawMode  = errors.New("the agent's policy asks for raw mode, which this release refuses in every case")
 	ErrDevSetup = errors.New("--dev needs dev_marker in the policy and the upstream listed under dev_servers")
 	ErrConfig   = errors.New("gateway configuration is incomplete")
+	ErrPolicy   = errors.New("policy check refuses this policy")
 )
 
 // New checks the configuration and establishes the caller.
@@ -93,6 +105,9 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	a, err := cfg.Policy.Agent(cfg.Agent)
 	if err != nil {
 		return nil, err
+	}
+	if rep := policy.Check(cfg.Policy); len(rep.Refusals) > 0 {
+		return nil, fmt.Errorf("%w: %s", ErrPolicy, strings.Join(rep.Refusals, " "))
 	}
 	if a.Masking == policy.MaskingRaw {
 		return nil, ErrRawMode
@@ -113,10 +128,16 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if cfg.CountCap == 0 {
 		cfg.CountCap = DefaultCountCap
 	}
+	if cfg.ResponseCap == 0 {
+		cfg.ResponseCap = DefaultResponseCap
+	}
+	if cfg.Concurrent == 0 {
+		cfg.Concurrent = DefaultConcurrent
+	}
 	if cfg.ByteCap == 0 {
 		cfg.ByteCap = DefaultByteCap
 	}
-	return &Service{cfg: cfg, agent: a, caller: caller, keyID: gwlog.HMACKeyID(cfg.HMACKey)}, nil
+	return &Service{cfg: cfg, agent: a, caller: caller, keyID: gwlog.HMACKeyID(cfg.HMACKey), running: make(chan struct{}, cfg.Concurrent)}, nil
 }
 
 // Tools returns the fixed tools.
@@ -149,7 +170,14 @@ func errResult(msg string) mcp.Result {
 func (s *Service) Call(ctx context.Context, name string, args json.RawMessage) mcp.Result {
 	now := s.cfg.Now()
 	rec := gwcore.LogRecord{Time: now, Agent: s.caller.Username, Tool: name}
-	out := s.call(ctx, name, args, now, &rec)
+	var out outcome
+	select {
+	case s.running <- struct{}{}:
+		out = s.call(ctx, name, args, now, &rec)
+		<-s.running
+	default:
+		out = refused(MsgBusy, "concurrency")
+	}
 	rec.Decision, rec.Reason = out.decision, out.reason
 	rec.Fields = out.fields
 	rec.Fields["policy_hash"] = s.cfg.PolicyHash
@@ -294,6 +322,11 @@ func (s *Service) read(ctx context.Context, raw json.RawMessage, c *compartment)
 		o.fields = f
 		return o
 	}
+	if len(body) > s.cfg.ResponseCap {
+		o := refused(MsgTooLarge, "response-cap")
+		o.fields = f
+		return o
+	}
 	res, why := s.process(body, c)
 	if why != "" {
 		o := refused(MsgNotFound, "not-found")
@@ -361,6 +394,11 @@ func (s *Service) search(ctx context.Context, raw json.RawMessage, c *compartmen
 		return s.envelope(nil, f, -1)
 	}
 	kept, withheld, err := s.fetch(ctx, t, params, limit, c, 0)
+	if errors.Is(err, errTooLarge) {
+		o := refused(MsgTooLarge, "response-cap")
+		o.fields = f
+		return o
+	}
 	if err != nil {
 		o := refused(MsgUpstream, "upstream")
 		o.fields = f
@@ -428,6 +466,9 @@ func (s *Service) fetch(ctx context.Context, t string, params []policy.Param, li
 		if byteCap > 0 && (bytesRead > byteCap || seen > s.cfg.CountCap) {
 			return errCap
 		}
+		if byteCap == 0 && bytesRead > s.cfg.ResponseCap {
+			return errTooLarge
+		}
 		res, why := s.process(raw, c)
 		if why != "" {
 			withheld++
@@ -445,7 +486,10 @@ func (s *Service) fetch(ctx context.Context, t string, params []policy.Param, li
 	return kept, withheld, nil
 }
 
-var errCap = errors.New("count cap")
+var (
+	errCap      = errors.New("count cap")
+	errTooLarge = errors.New("response cap")
+)
 
 type countArgs struct {
 	ResourceType *string `json:"resourceType"`
