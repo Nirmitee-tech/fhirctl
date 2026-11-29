@@ -25,3 +25,31 @@ jobs:
         if: always()
         run: |
           { echo "## Linux trial (Ubuntu runner, systemd, real users)"; sed 's/^/    /' /tmp/linuxtrial-results.txt; } >> "$GITHUB_STEP_SUMMARY"
+  almalinux:
+    # RHEL family: AlmaLinux 9 in a container booted with systemd as PID 1.
+    # A container is not a full VM: the host checks see the container's own
+    # users and files, and the kernel is the runner's.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26.x', check-latest: true }
+      - name: Build fhirctl as the release does, and the upstream helper
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o fhirctl-bin ./cmd/fhirctl
+          CGO_ENABLED=0 go build -o upstream-bin ./test/linuxtrial/upstream
+      - name: Boot AlmaLinux 9 with systemd
+        run: |
+          docker run -d --name alma --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            -v "$PWD:/src:ro" almalinux/9-init
+          for i in $(seq 60); do docker exec alma systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
+          docker exec alma dnf -y -q install jq sudo procps-ng util-linux shadow-utils passwd
+          docker exec alma useradd -m trialadmin
+          docker exec alma sh -c 'cat /etc/redhat-release; sudo -V | head -1'
+      - name: Run the trial as root
+        run: docker exec -e RESULTS=/tmp/r.txt alma bash /src/test/linuxtrial/trial.sh /src/fhirctl-bin /src/upstream-bin trialadmin
+      - name: Report
+        if: always()
+        run: |
+          { echo "## Linux trial (AlmaLinux 9 container, systemd)"; docker exec alma cat /tmp/r.txt | sed 's/^/    /'; } >> "$GITHUB_STEP_SUMMARY"

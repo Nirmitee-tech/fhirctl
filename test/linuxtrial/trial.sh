@@ -151,7 +151,7 @@ if grep -q female <<<"$ans" && ! grep -q 1970 <<<"$ans" && ! grep -q '"isError":
 
 echo "== 7. Another OS user"
 ans=$(socket_session fhgw-other)
-if [ -n "$ans" ] && ! grep -q -e female -e 'cannot reach' <<<"$ans" && systemctl -q is-active fhirctl-gateway; then
+if grep -q 'not an agent of this gateway' <<<"$ans" && ! grep -q female <<<"$ans"; then
   pass "fhgw-other refused by a running gateway: ${ans:0:160}"; else fail "fhgw-other" "$ans"; fi
 
 echo "== 8. Revoke and lift"

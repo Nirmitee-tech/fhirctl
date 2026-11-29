@@ -5,6 +5,7 @@ package launch
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -116,20 +117,18 @@ func TestServerAndBridgeRealSocket(t *testing.T) {
 }
 
 // T10 (same user, real calls): a caller running as the gateway's own user is
-// refused, the handler never runs, the client sees only a closed connection,
-// and the reason goes to the log.
+// refused, the handler never runs, the client gets one JSON-RPC error line
+// with the refusal and no detail, and the reason goes to the log.
 func TestServerRefusesSameUser(t *testing.T) {
 	t.Parallel()
 	ran := make(chan bool, 1)
 	p, log, stop := startServer(t, RealOS(), agentSet{me(t): true}, func(context.Context, net.Conn, gwcore.IdentitySource) { ran <- true })
 	var out bytes.Buffer
-	// The server closes a refused connection at once. Depending on timing the
-	// bridge sees a clean close or a reset (seen on Linux CI), so either is fine.
-	if err := Bridge(nil, RealOS(), p, strings.NewReader("{}"), &out); err != nil && !strings.Contains(err.Error(), "connection to the gateway broke") {
+	if err := Bridge(nil, RealOS(), p, strings.NewReader("{}"), &out); err != nil {
 		t.Fatal(err)
 	}
 	stop()
-	if out.Len() != 0 || len(ran) != 0 {
+	if out.String() != string(refusalLine) || len(ran) != 0 || strings.Contains(out.String(), "own user") {
 		t.Fatalf("out %q ran %d", out.String(), len(ran))
 	}
 	if !strings.Contains(log.String(), "gateway's own user") {
@@ -145,11 +144,17 @@ func TestServerRefusesUnmapped(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))
-	n, _ := c.Read(make([]byte, 1))
+	b, _ := io.ReadAll(c)
 	c.Close()
 	stop()
-	if n != 0 || !strings.Contains(log.String(), "not mapped") {
-		t.Fatalf("%d %q", n, log.String())
+	if string(b) != string(refusalLine) || !strings.Contains(log.String(), "not mapped") {
+		t.Fatalf("%q %q", b, log.String())
+	}
+	var msg struct {
+		Error struct{ Message string } `json:"error"`
+	}
+	if err := json.Unmarshal(b, &msg); err != nil || msg.Error.Message != MsgNotAgent {
+		t.Fatalf("not valid JSON-RPC: %v %q", err, b)
 	}
 }
 

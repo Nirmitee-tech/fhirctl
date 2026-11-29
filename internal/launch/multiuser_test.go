@@ -153,7 +153,7 @@ func TestMultiuserSocketPeerCredentials(t *testing.T) {
 	if c.UID != agentID || c.Username != agent || c.Launcher != LauncherSocket {
 		t.Fatalf("agent caller %+v", c)
 	}
-	if out := run(other); strings.Contains(out, "pong") || !strings.Contains(log.String(), "not mapped") {
+	if out := run(other); out != string(refusalLine) || !strings.Contains(log.String(), "not mapped") {
 		t.Fatalf("other: %q log %q", out, log.String())
 	}
 	if out := run(""); strings.Contains(out, "pong") || !strings.Contains(log.String(), "gateway's own user") {
