@@ -255,3 +255,19 @@ func deployCfg(t *testing.T) string {
 	d, _ := deploymentDirs(t)
 	return filepath.Join(d, "gateway.json")
 }
+
+// report --revokes needs the config, the policy and the state folder, and an
+// empty store says so.
+func TestReportRevokesArgs(t *testing.T) {
+	t.Parallel()
+	if code, _, _ := runCmd("", "gateway", "report", "--revokes", "--state", t.TempDir()); code == 0 {
+		t.Fatal("ran without --config and --policy")
+	}
+	d := bindDeployment(t)
+	pol := d.policyFor(t, true)
+	state := newState(t)
+	code, out, errw := runCmd("", "gateway", "report", "--revokes", "--config", d.cfg, "--policy", pol, "--state", state)
+	if code != 0 || !strings.Contains(out, "The revoke store is empty.") {
+		t.Fatalf("empty store: %d %s %s", code, out, errw)
+	}
+}

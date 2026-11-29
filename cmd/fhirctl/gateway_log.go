@@ -2,12 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Nirmitee-tech/fhirctl/internal/gwbind"
+	"github.com/Nirmitee-tech/fhirctl/internal/inboxd"
 	"io"
 	"os"
+	"sort"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/Nirmitee-tech/fhirctl/internal/gwcore"
@@ -22,6 +27,8 @@ const gatewayLogUsage = `Gateway log commands (preview; never use the gateway wi
   fhirctl gateway verify-log --log FILE --second-store FILE --audit-pub FILE --config gateway.json [--log-id ID]
   fhirctl gateway report --log FILE --hmac-keys DIR --state DIR (--patient ID | --session ID | --refusals)
       [--from DATE] [--to DATE] [--format table|jsonl]
+  fhirctl gateway report --revokes --config gateway.json --policy POLICY --state DIR [--format table|jsonl]
+      List every revoke, lift and reload with the hash a lift names.
   fhirctl gateway export --log FILE --out FILE
   fhirctl gateway prune prepare --before DATE --log FILE --export FILE --audit-key FILE --config gateway.json
       --admin-person ID --state DIR --out DRAFT [--log-id ID]
@@ -146,8 +153,16 @@ func gatewayReport(args []string, out, errw io.Writer) error {
 	from := lf.fs.String("from", "", "start date")
 	to := lf.fs.String("to", "", "end date (exclusive)")
 	format := lf.fs.String("format", "table", "table or jsonl")
+	revokes := lf.fs.Bool("revokes", false, "list every revoke store entry with its content hash (needs --config, --policy, --state)")
+	polPath := lf.fs.String("policy", "", "the signed policy, for --revokes")
 	if err := lf.fs.Parse(args); err != nil {
 		return err
+	}
+	if *revokes {
+		if *lf.config == "" || *polPath == "" || *lf.state == "" || lf.fs.NArg() != 0 || (*format != "table" && *format != "jsonl") {
+			return logUsageErr(errw)
+		}
+		return reportRevokes(*lf.config, *polPath, *lf.state, *format, out)
 	}
 	if *lf.log == "" || lf.fs.NArg() != 0 || (*patient == "" && *session == "" && !*refusals) ||
 		(*patient != "" && *session != "") || (*format != "table" && *format != "jsonl") {
@@ -361,4 +376,89 @@ func gatewayCheckpoint(args []string, in io.Reader, out, errw io.Writer) error {
 	}
 	fmt.Fprintf(out, "Signed. Wrote %s. Next: `fhirctl gateway prune commit - < %s`, run as the gateway user.\n", *outPath, *outPath)
 	return nil
+}
+
+// revokeRow is one revoke store entry as report --revokes prints it.
+type revokeRow struct {
+	Hash     string `json:"content_sha256"`
+	Kind     string `json:"kind"`
+	Target   string `json:"target"`
+	Signer   string `json:"signer"`
+	Signed   string `json:"signed"`
+	LiftedBy string `json:"lifted_by,omitempty"`
+}
+
+// reportRevokes lists the revoke store: each entry's hash (which a lift
+// names), what it applies to, who signed it and when, and the lift that ended
+// it, if any. It reads the store only; it never writes the seen set.
+func reportRevokes(cfgPath, polPath, state, format string, out io.Writer) error {
+	b := &bindFlags{cfg: &cfgPath, pol: &polPath, sig: new(string)}
+	cfg, pol, err := b.loadPolicy(time.Now())
+	if err != nil {
+		return err
+	}
+	rs := &inboxd.RevokeStore{OS: inboxd.NewOS(), Layout: inboxd.Layout{State: state}, Config: cfg, Policy: pol, ReadOnly: true}
+	entries, err := rs.Entries(context.Background())
+	if err != nil {
+		return err
+	}
+	lifted := map[string]string{}
+	for _, e := range entries {
+		if e.Entry.Kind == gwbind.KindLift {
+			lifted[e.Entry.Lifts] = e.Hash
+		}
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].Entry.SeqMillis != entries[j].Entry.SeqMillis {
+			return entries[i].Entry.SeqMillis < entries[j].Entry.SeqMillis
+		}
+		return entries[i].Hash < entries[j].Hash
+	})
+	rows := make([]revokeRow, 0, len(entries))
+	for _, se := range entries {
+		e := se.Entry
+		target := ""
+		switch {
+		case e.Kind == gwbind.KindLift:
+			target = "lifts " + e.Lifts
+		case e.Kind == gwbind.KindReload:
+			target = "reload policy"
+			if e.ClearKey != "" {
+				target += ", clear " + e.ClearKey
+			}
+		case e.All:
+			target = "every agent"
+		case e.BindingID != "":
+			target = "agent " + e.Agent + ", binding " + e.BindingID
+		default:
+			target = "agent " + e.Agent
+		}
+		rows = append(rows, revokeRow{Hash: se.Hash, Kind: e.Kind, Target: target, Signer: e.Signer,
+			Signed: time.UnixMilli(e.SeqMillis).UTC().Format(time.RFC3339), LiftedBy: lifted[se.Hash]})
+	}
+	if format == "jsonl" {
+		enc := json.NewEncoder(out)
+		for _, r := range rows {
+			if err := enc.Encode(r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(out, "The revoke store is empty.")
+		return nil
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "SIGNED\tKIND\tAPPLIES TO\tSIGNER\tLIFTED\tHASH (lift with: gateway revoke --lift HASH)")
+	for _, r := range rows {
+		l := "no"
+		if r.LiftedBy != "" {
+			l = "yes"
+		} else if r.Kind != gwbind.KindRevoke {
+			l = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Signed, r.Kind, r.Target, r.Signer, l, r.Hash)
+	}
+	return tw.Flush()
 }

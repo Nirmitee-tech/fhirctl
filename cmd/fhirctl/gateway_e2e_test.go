@@ -497,9 +497,38 @@ func TestBinaryGatewayEndToEnd(t *testing.T) {
 	if ans, _ := r.call(t, fb); !strings.Contains(ans, gwserve.MsgRevoked) {
 		t.Fatalf("after revoke: %s", ans)
 	}
-	hash := strings.TrimSuffix(strings.TrimPrefix(strings.SplitN(out, "\n", 2)[0], "Signed revoke entry "), ".")
+	signedHash := strings.TrimSuffix(strings.TrimPrefix(strings.SplitN(out, "\n", 2)[0], "Signed revoke entry "), ".")
+	// The admin lists the revokes and lifts one by the hash the list shows.
+	listRevokes := func() []revokeRow {
+		t.Helper()
+		lo, err := exec.Command(bin, "gateway", "report", "--revokes", "--config", r.cfg, "--policy", r.pol, "--state", r.state, "--format", "jsonl").CombinedOutput()
+		if err != nil {
+			t.Fatalf("report --revokes: %v %s", err, lo)
+		}
+		var rows []revokeRow
+		for _, l := range strings.Split(strings.TrimSpace(string(lo)), "\n") {
+			var row revokeRow
+			if err := json.Unmarshal([]byte(l), &row); err != nil {
+				t.Fatalf("row %q: %v", l, err)
+			}
+			rows = append(rows, row)
+		}
+		return rows
+	}
+	rows := listRevokes()
+	if len(rows) != 1 || rows[0].Kind != "revoke" || rows[0].Target != "agent agent-1" || rows[0].Signer != "rev-1" || rows[0].LiftedBy != "" || rows[0].Hash != signedHash {
+		t.Fatalf("revoke list: %+v", rows)
+	}
+	hash := rows[0].Hash
 	if out = r.signer(t, r.d.admin, "gateway", "revoke", "--lift", hash); !strings.Contains(out, "Lift delivered.") {
 		t.Fatal(out)
+	}
+	if rows = listRevokes(); len(rows) != 2 || rows[0].LiftedBy == "" || rows[1].Kind != "lift" || rows[1].Target != "lifts "+hash {
+		t.Fatalf("after lift: %+v", rows)
+	}
+	if tbl, err := exec.Command(bin, "gateway", "report", "--revokes", "--config", r.cfg, "--policy", r.pol, "--state", r.state).CombinedOutput(); err != nil ||
+		!strings.Contains(string(tbl), "gateway revoke --lift HASH") || !strings.Contains(string(tbl), hash) {
+		t.Fatalf("table: %v %s", err, tbl)
 	}
 	if ans, _ := r.call(t, fb); !strings.Contains(ans, "female") {
 		t.Fatalf("after lift: %s", ans)
