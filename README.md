@@ -1,8 +1,20 @@
 # fhirctl
 
-fhirctl is a tool that moves, checks and safely shares FHIR health data. It runs on your laptop, your servers or your cloud. A gateway that lets AI agents use it only under rules that you set is planned (see the roadmap).
+fhirctl is an open-source command-line tool for FHIR (HL7 FHIR R4) health data. It exports, imports, copies, compares, validates and masks data on any standard FHIR server, AWS HealthLake, Google Cloud Healthcare API and Azure Health Data Services. It also includes an MCP gateway that lets AI agents read FHIR data only under a signed policy that you set, with a signed access log.
 
-Status: milestones M1 and M2 (move, check, clouds, network and trust basics). Do not use it on real patient data before release 1.0.
+fhirctl is built and maintained by [Nirmitee](https://nirmitee.io), a healthcare software engineering company.
+
+Status: release v0.2.0. The data commands are usable for test and synthetic data. The agent gateway is a preview. Do not use fhirctl on real patient data before release 1.0.
+
+## Install
+
+Download the archive for your system from the [latest release](https://github.com/Nirmitee-tech/fhirctl/releases/latest). Builds exist for Linux, macOS and Windows, on amd64 and arm64. Each release has signed checksums and an SBOM.
+
+If you have Go 1.26 or later, you can also install from source:
+
+```
+go install github.com/Nirmitee-tech/fhirctl/cmd/fhirctl@latest
+```
 
 ## What works today
 
@@ -19,6 +31,7 @@ Status: milestones M1 and M2 (move, check, clouds, network and trust basics). Do
 | `fhirctl mask` | Removes direct identifiers. This is not full de-identification. |
 | `fhirctl audit` | Makes signing keys, in a file or the OS keystore, and checks signed audit logs. |
 | `fhirctl verify-summary` | Checks a signed run summary and the files it lists. |
+| `fhirctl gateway` | Preview. An MCP server for AI agents, with a signed policy, per-agent limits, revocation and a signed access log. See [gateway-serve](docs/features/gateway-serve.md). |
 
 Full details, examples and limits: [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -49,4 +62,8 @@ make build       # one static binary in bin/
 - [Questionnaire answers](docs/security/questionnaire.md): common vendor security questions, about the tool only.
 - To report a problem: [SECURITY.md](SECURITY.md).
 
-License: [Apache 2.0](LICENSE). Copyright 2026 Nirmitee.io.
+## About
+
+fhirctl is built and maintained by [Nirmitee](https://nirmitee.io). Nirmitee builds healthcare integrations, FHIR and EHR connections, and interoperability software. For help with a FHIR migration or integration, visit [nirmitee.io](https://nirmitee.io).
+
+License: [Apache 2.0](LICENSE). Copyright 2026 [Nirmitee.io](https://nirmitee.io).
