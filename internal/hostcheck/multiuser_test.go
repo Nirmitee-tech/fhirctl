@@ -82,7 +82,13 @@ func TestMultiuserPaths(t *testing.T) {
 	s := muSettings(t)
 	// Not t.TempDir: /tmp is writable by everyone, so every path under it
 	// fails the swap check, which is correct. Use a root-owned folder instead.
-	dir, err := os.MkdirTemp("/var/lib", "fhirctl-mu-paths-")
+	// On macOS /var is a link to /private/var, and secret paths must not pass
+	// through a link, so the test uses the real path there.
+	base := "/var/lib"
+	if runtime.GOOS == "darwin" {
+		base = "/private/var/db"
+	}
+	dir, err := os.MkdirTemp(base, "fhirctl-mu-paths-")
 	if err != nil {
 		t.Fatal(err)
 	}
