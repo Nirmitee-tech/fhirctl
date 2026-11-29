@@ -23,15 +23,29 @@ What each service does:
 - Runs as the gateway user, from `/`, with core files turned off.
 - Restarts one second after a crash.
 - Does not restart after a failed start-up check: exit code 78 on Linux, and a
-  clean exit (code 0) on macOS. Whether systemd and launchd behave this way on
-  real machines is not yet measured.
+  clean exit (code 0) on macOS. On Ubuntu 26.04 with systemd this was measured
+  on 29 Nov 2026 (exit 78, no restart). launchd is not yet measured.
 
 The gateway service runs `fhirctl gateway serve --socket` and the inbox
 service runs `fhirctl gateway inboxd`. Both take no other argument and read
 `/etc/fhirctl/gateway.json` and `/etc/fhirctl/host.json`. Start `inboxd`
 first: the gateway refuses to start without its heartbeat, and `inboxd`
-also hosts the one log writer every gateway session writes through. Neither
-unit has been run under systemd or launchd yet.
+also hosts the one log writer every gateway session writes through. The systemd units ran on Ubuntu 26.04 in the
+`linux-trial` CI job on 29 Nov 2026. The launchd units have not run yet.
+
+Install the binary in a folder only root can write, such as
+`/usr/libexec/fhirctl`. On some machines `/usr/local/bin` and `/opt` are
+writable by everyone, and the host check then fails.
+
+For the sudo launcher, the sudo rule allows no arguments, so it must point at
+a small root-owned script that runs `fhirctl gateway serve --stdio`:
+
+    #!/bin/sh
+    exec /usr/libexec/fhirctl/fhirctl gateway serve --stdio
+
+Name that script in `launcher_path` in host.json. With classic sudo, also add
+`Defaults!<script> !requiretty`. sudo-rs (the default on Ubuntu 26.04) has no
+such setting and refuses the line, so leave it out there.
 
 The agent side runs `fhirctl gateway bridge` by absolute path from the MCP
 client config. The bridge connects to the socket path built into the binary,

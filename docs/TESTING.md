@@ -70,8 +70,36 @@ The `multiuser` CI job runs on GitHub's Ubuntu runner. It creates real agent, ga
 - The agent cannot open the inbox. On Linux, one binder cannot hard-link another binder's file (blocked by the kernel's default protection).
 - The agent cannot write the gateway log, even with the socket opened to everyone. The log writer refuses it by user ID.
 
+## Full install on a clean Linux machine (measured 29 Nov 2026)
+
+The `linux-trial` CI job runs `test/linuxtrial/trial.sh` as root on a throwaway GitHub runner. The runner was Ubuntu 26.04.1 with systemd and sudo-rs 0.2.13. The script installs the gateway as an admin does, with real separate users. The upstream is the test FHIR server on the same machine, with TLS and a token. All 16 steps passed:
+
+- `gateway install` passes as root, for the socket launcher and for the sudo launcher.
+- systemd runs the inbox service and the gateway from the units in `deploy/systemd`.
+- As the agent user, an unbound call is refused, and a bound read returns only the allowed field.
+- A user who is not the agent is refused by the running gateway.
+- A revoke refuses the next call, and the admin's lift restores it.
+- When the inbox service stops, the next call is refused within 2 seconds. It took 16 ms.
+- A failed startup check exits with code 78, and systemd does not restart it.
+- A session through the sudo launcher reads data. sudo refuses an extra argument, a passed environment variable, and a user who is not the agent.
+- `gateway verify-log` passes, and the log holds no plain patient ID.
+
+The first runs found these problems. The host checks caught the first four:
+
+- On the runner, `/usr/local/bin` and `/opt` are writable by everyone. A binary there fails the check. The trial installs to `/usr/libexec/fhirctl`.
+- Ubuntu ships `/etc/sudoers.d` with mode 0750, so the gateway user cannot list it. The admin must run `chmod 0755 /etc/sudoers.d`.
+- The admin user must be in both inbox groups.
+- An upstream on the same host must be pinned by its key (`spki_sha256`), and its key file must be listed.
+- sudo-rs refuses the `!requiretty` line that the host check required. The check now accepts sudo-rs without it.
+- `gateway bind` keeps a copy in the signer's home folder. A signer with no home folder must pass `--keep`.
+- A lift written by root is refused, because root is not in the revokers group. The admin signs lifts as the admin user.
+
+What this does not show:
+
+- A caller who is not the agent sees a broken connection, not a clear refusal message.
+- The upstream ran on the same machine. A real upstream on another host was not tested.
+
 What has not been tested yet:
 - RHEL, and macOS with separate users.
-- The gateway running under systemd or launchd.
+- The gateway running under launchd.
 - Real desktop MCP clients.
-- A full session through the sudo launcher.
