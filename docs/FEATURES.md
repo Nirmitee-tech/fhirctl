@@ -330,7 +330,7 @@ fhirctl verify-summary ./export team.pub
 
 - The AWS, GCP and Azure logins have not been run against live cloud accounts yet.
 - Epic and Cerner backend login (SMART Backend Services, with a signed JWT) comes in M4.
-- The agent gateway (MCP mode) is a preview, never for PHI. It runs outside `--dev` on Linux and macOS (`gateway serve --socket` with `gateway bridge`, or `serve --stdio` under a sudo rule), after its host checks, the signed policy and the data attestation pass, with `inboxd` running. So far it has run end to end only on one macOS machine with one OS user, with fake views standing in for the separate users. Nothing has been run on Linux or with real separate users. See docs/features/gateway-serve.md.
+- The agent gateway (MCP mode) is a preview, never for PHI. It runs outside `--dev` on Linux and macOS (`gateway serve --socket` with `gateway bridge`, or `serve --stdio` under a sudo rule), after its host checks, the signed policy and the data attestation pass, with `inboxd` running. On 29 Nov 2026 it was installed and run end to end with real separate OS users on two clean Linux systems in CI (Ubuntu 26.04 and AlmaLinux 9), over the socket and through the sudo launcher. It has not yet run on a real macOS install with separate users, with any MCP client program, or against a real cloud FHIR server. See docs/features/gateway-serve.md and docs/TESTING.md.
 - Plain `http://` is allowed when there is no login. Use `https://`.
 - The audit log does not record which person ran a command. The actor is always `cli`.
 - Signed releases are configured but none has been published. Build from source.

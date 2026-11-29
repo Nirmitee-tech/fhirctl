@@ -73,12 +73,14 @@ Clients that open with `initialize` get 2025-11-25 or 2025-06-18; any other requ
 
 ## How it was tested
 
-On one macOS machine with one OS user, on 28 Nov 2026. Nothing here was run on Linux, with real separate users, or with any MCP client program.
+On Linux with real separate OS users, on 29 Nov 2026. The `linux-trial` CI job installs the gateway as an admin does on two clean systems, Ubuntu 26.04 and AlmaLinux 9, under systemd. It runs bound reads over the socket and through the sudo launcher, revoke and lift, an inbox service stop, signals and `verify-log`. Ubuntu passed 26 of 26 steps and AlmaLinux 23 of 23. The steps are listed in docs/TESTING.md. The upstream in that job is a test FHIR server on the same machine. No MCP client program and no real cloud FHIR server were used.
+
+Before that, on 28 Nov 2026, it was run on one macOS machine with one OS user, as described below. A macOS run with real separate users has not been done yet.
 
 - The full path outside `--dev` was run end to end as real processes: `inboxd` with the real log writer, `serve --socket`, the bridge, a signed binding and a full read from a TLS test FHIR server that requires a token; then a revoke, after which the next call was refused; a lift; and `inboxd` stopped, after which the next call was refused within 2 seconds. `verify-log` then checked the log against the second store. This run used a test-only build (tag `gatewayfake`) whose fake operating-system views stand in for the separate users: the test user appears as the agent user on the socket, as a member of both inbox groups, and as a different writer of inbox files, and the host checks read a made-up Linux host. The test checks with `go version -m` that a normal build carries no such tag. So this run proves the wiring between the parts, not that real separate users get the same answers from the operating system.
-- `serve --stdio` was run only as far as its refusals: no running inboxd, an `FHIRCTL_` variable, and `SUDO_UID` under the socket launcher. A full session through a real sudo rule has not been run. The sudo caller check itself is tested with fakes.
+- On macOS, `serve --stdio` was run only as far as its refusals: no running inboxd, an `FHIRCTL_` variable, and `SUDO_UID` under the socket launcher. A full session through a real sudo rule ran later, in the Linux trial.
 - The parts were tested with fakes as before: a fake operating system, a fake FHIR server, and stand-in stores.
-- The multi-user tests of each part are in the `multiuser` CI job on Linux. It is marked non-blocking, and none of its results are claimed here until it has passed.
+- The multi-user tests of each part are in the `multiuser` CI job. The Linux job fails the build when any of them fails or is skipped. The macOS job does not block the build yet. Both passed on 29 Nov 2026.
 - The Windows refusal was tested with a fake operating system; the Windows build was checked with `go vet` only.
 
 ## For whoever builds this
