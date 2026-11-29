@@ -248,6 +248,38 @@ if wait_lines 2 && grep '"id":2' "$F.out" | grep -q female; then pass "after TST
 exec 7>&-
 rm -f "$F.in" "$F.out"
 
+echo "== 11c. Container runtimes on this host"
+doctor() { "$BIN" gateway doctor --config "$ETC/gateway.json" --host "$ETC/host.json" 2>&1; }
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  ls -l /var/run/docker.sock
+  out=$(doctor); rc=$?
+  if [ $rc = 0 ] && ! grep -q 'can use the container runtime socket' <<<"$out"; then pass "Docker runs here and the agent cannot use its socket: doctor passes"; else
+    fail "doctor with Docker running (exit $rc)" "$(grep -i -e FAIL -e docker <<<"$out")"; fi
+  usermod -aG docker fhgw-agent
+  out=$(doctor); rc=$?
+  if [ $rc != 0 ] && grep -qi 'docker' <<<"$out"; then pass "the agent in the docker group fails doctor: $(grep -i docker <<<"$out" | grep -i fail | head -1 | cut -c1-160)"; else
+    fail "agent in docker group (exit $rc)" "$(grep -i -e FAIL -e docker <<<"$out")"; fi
+  gpasswd -d fhgw-agent docker >/dev/null
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.send_header("Api-Version","1.45"); self.send_header("Content-Type","text/plain"); self.end_headers(); self.wfile.write(b"OK")
+    def log_message(self,*a): pass
+http.server.HTTPServer(("127.0.0.1",2375),H).serve_forever()' &
+    PYPID=$!; sleep 1
+    out=$(doctor); rc=$?
+    if [ $rc != 0 ] && grep -q 'answers as the Docker API' <<<"$out"; then pass "a loopback port answering as the Docker API fails doctor"; else
+      fail "Docker API on loopback (exit $rc)" "$(grep -i -e FAIL -e docker <<<"$out")"; fi
+    kill "$PYPID" 2>/dev/null
+  else
+    echo "NOTE no python3 here; the Docker API port check did not run"
+  fi
+else
+  echo "NOTE no Docker on this machine; the container runtime checks did not run"
+fi
+
 echo "== 12. Log"
 systemctl stop fhirctl-inboxd
 out=$("$BIN" gateway verify-log --log "$STATE/log/gateway.log" --second-store "$STORE/second.jsonl" \
